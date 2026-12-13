@@ -34,6 +34,12 @@ from reliacode.ledger import (
     read_ledger,
     summarize,
 )
+from reliacode.prevalence import (
+    CodebookPrevalence,
+    VariablePrevalence,
+    codebook_prevalence,
+    variable_prevalence,
+)
 from reliacode.reliability import (
     CodebookReliability,
     Codes,
@@ -61,6 +67,7 @@ __all__ = [
     "Category",
     "Codebook",
     "CodebookError",
+    "CodebookPrevalence",
     "CodebookReliability",
     "Codes",
     "CodesError",
@@ -80,15 +87,18 @@ __all__ = [
     "Response",
     "Rule",
     "Variable",
+    "VariablePrevalence",
     "VariableReliability",
     "__version__",
     "code",
     "code_in_batches",
+    "codebook_prevalence",
     "codebook_reliability",
     "load_codebook",
     "parse_codebook",
     "read_codes",
     "read_ledger",
     "summarize",
+    "variable_prevalence",
     "variable_reliability",
 ]
