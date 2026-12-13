@@ -711,6 +711,11 @@ def _bootstrap_settings(
         seed = random.SystemRandom().randrange(2**32)
     elif isinstance(seed, bool) or not isinstance(seed, int):
         raise TypeError(f"seed should be a whole number, such as 20261124, but it is {seed!r}.")
+    return resamples, seed, _check_confidence(confidence)
+
+
+def _check_confidence(confidence: object) -> float:
+    """The confidence level as a float, or a ValueError that says how to write it."""
     if (
         isinstance(confidence, bool)
         or not isinstance(confidence, (int, float))
@@ -725,7 +730,7 @@ def _bootstrap_settings(
             f"confidence should be a share between 0 and 1, such as 0.95, but it is "
             f"{confidence!r}.{hint}"
         )
-    return resamples, seed, float(confidence)
+    return float(confidence)
 
 
 class _Data(NamedTuple):
