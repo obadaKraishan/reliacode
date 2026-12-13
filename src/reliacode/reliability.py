@@ -649,19 +649,7 @@ def codebook_reliability(
 
     _check_inputs(codebook, codes)
     resamples, seed, confidence = _bootstrap_settings(resamples, seed, confidence)
-    if variables is None:
-        names = [variable.name for variable in codebook.variables]
-    else:
-        names = [variables] if isinstance(variables, str) else list(variables)
-        if not names:
-            raise ValueError(
-                "variables is empty. Name at least one, or leave it out to compare them all."
-            )
-        for name in names:
-            codebook.variable(name)  # a KeyError that lists the codebook's variables
-        repeated = sorted({name for name in names if names.count(name) > 1})
-        if repeated:
-            raise ValueError(f'The variable "{repeated[0]}" is named more than once in variables.')
+    names = _chosen_variables(codebook, variables, "compare")
     results = tuple(
         variable_reliability(
             codebook,
@@ -685,6 +673,25 @@ def codebook_reliability(
         confidence=confidence,
         reliacode_version=__version__,
     )
+
+
+def _chosen_variables(
+    codebook: Codebook, variables: Sequence[str] | str | None, verb: str
+) -> list[str]:
+    """The names of the variables asked for, in the order given; all of them by default."""
+    if variables is None:
+        return [variable.name for variable in codebook.variables]
+    names = [variables] if isinstance(variables, str) else list(variables)
+    if not names:
+        raise ValueError(
+            f"variables is empty. Name at least one, or leave it out to {verb} them all."
+        )
+    for name in names:
+        codebook.variable(name)  # a KeyError that lists the codebook's variables
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise ValueError(f'The variable "{repeated[0]}" is named more than once in variables.')
+    return names
 
 
 def _check_inputs(codebook: object, codes: object) -> None:
