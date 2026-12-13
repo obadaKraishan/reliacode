@@ -1,0 +1,166 @@
+"""How often the PPI intervals cover the true prevalence when the model is biased, under the
+simple and the stratified design.
+
+Each simulation invents one fixed population (seeded): every unit's true code and the model's
+code, with the model wrong more often in some strata than in others. It then draws many gold
+samples from it at random (within strata, for the stratified design), computes the 95% PPI and
+classical intervals from each, and counts how often they hold the population's true share. The
+draws go through the same core functions as :func:`reliacode.variable_prevalence`, which the
+other tests check against it, so that thousands of samples take a second or two. Draws use only
+``random.Random(seed).random()``, whose sequence Python keeps the same across versions, so the
+figures that ``docs/prevalence.md`` reports are the same on every supported version.
+
+With enough gold units, the intervals cover about 95% of the time. With few gold units that have
+the category in a stratum that holds much of the population, the normal interval runs narrow;
+two simulations pin how much, and the docs say so.
+"""
+
+import math
+import random
+from statistics import NormalDist, fmean
+from typing import NamedTuple
+
+import pytest
+
+from reliacode.prevalence import _ppi, _Stratum, _tuned_weight
+
+DRAWS = 2000
+CONFIDENCE = 0.95
+#: Coverage within this of 95% passes. With 2,000 draws, the coverage's standard error is
+#: about 0.005, so this is about four standard errors.
+TOLERANCE = 0.02
+Z = NormalDist().inv_cdf(1 - (1 - CONFIDENCE) / 2)
+
+
+class Design(NamedTuple):
+    """One stratum of an invented population: its size, the true share of the category, the
+    chance the model gives the category to a unit that has it and to one that does not, and how
+    many gold units each sample draws from it."""
+
+    population: int
+    prevalence: float
+    sensitivity: float
+    false_positives: float
+    gold: int
+
+
+def three_strata(gold: int) -> list[Design]:
+    """Three strata of unequal size: the model over-codes the first, is good on the second, and
+    misses many in the third."""
+    return [
+        Design(4000, 0.10, 0.85, 0.20, gold),
+        Design(1500, 0.35, 0.90, 0.05, gold),
+        Design(500, 0.70, 0.60, 0.05, gold),
+    ]
+
+
+#: name, the strata, the seed.
+SIMULATIONS = {
+    "simple": ([Design(5000, 0.25, 0.80, 0.15, 200)], 20261213),
+    "three strata of 100": (three_strata(100), 20261214),
+    "three strata of 40": (three_strata(40), 20261215),
+    "fifteen strata of 20, a rare category": (
+        [Design(3000 + 1500 * h, 0.01 + 0.04 * h / 14, 0.80, 0.03, 20) for h in range(15)],
+        20261216,
+    ),
+}
+
+
+class Coverage(NamedTuple):
+    truth: float
+    model_only: float
+    ppi: float
+    classical: float
+    ppi_width: float
+    classical_width: float
+    effective: float
+    gold: int
+
+
+def draw(rng: random.Random, population: int, count: int) -> list[int]:
+    """``count`` different units of ``population``, drawn at random with ``random()`` only."""
+    chosen: dict[int, None] = {}
+    while len(chosen) < count:
+        chosen[int(rng.random() * population)] = None
+    return list(chosen)
+
+
+def simulate(designs: list[Design], seed: int) -> Coverage:
+    rng = random.Random(seed)
+    strata = []
+    for design in designs:
+        truth = [int(rng.random() < design.prevalence) for _ in range(design.population)]
+        model = [
+            int(rng.random() < (design.sensitivity if label else design.false_positives))
+            for label in truth
+        ]
+        strata.append((truth, model))
+    total = sum(design.population for design in designs)
+    gold = sum(design.gold for design in designs)
+    truth_share = sum(sum(truth) for truth, _ in strata) / total
+    covered = {"ppi": 0, "classical": 0}
+    widths: dict[str, list[float]] = {"ppi": [], "classical": []}
+    effective = []
+    for _ in range(DRAWS):
+        sample = []
+        for design, (truth, model) in zip(designs, strata, strict=True):
+            drawn = draw(rng, design.population, design.gold)
+            sample.append(
+                _Stratum(
+                    population=design.population,
+                    model_count=sum(model),
+                    labels=tuple(float(truth[unit]) for unit in drawn),
+                    model=tuple(model[unit] for unit in drawn),
+                )
+            )
+        tuned = _tuned_weight(sample)
+        weight = 0.0 if tuned is None else min(1.0, max(0.0, tuned))
+        figures = {"ppi": _ppi(sample, weight), "classical": _ppi(sample, 0.0)}
+        for name, (value, variance) in figures.items():
+            half = Z * math.sqrt(variance)
+            covered[name] += value - half <= truth_share <= value + half
+            widths[name].append(2 * half)
+        if figures["ppi"][1] > 0:
+            effective.append(gold * figures["classical"][1] / figures["ppi"][1])
+    return Coverage(
+        truth=truth_share,
+        model_only=sum(sum(model) for _, model in strata) / total,
+        ppi=covered["ppi"] / DRAWS,
+        classical=covered["classical"] / DRAWS,
+        ppi_width=fmean(widths["ppi"]),
+        classical_width=fmean(widths["classical"]),
+        effective=fmean(effective),
+        gold=gold,
+    )
+
+
+RESULTS = {name: simulate(designs, seed) for name, (designs, seed) in SIMULATIONS.items()}
+
+
+@pytest.mark.parametrize("name", list(SIMULATIONS))
+def test_the_model_is_biased(name: str) -> None:
+    result = RESULTS[name]
+    assert abs(result.model_only - result.truth) > 0.02
+    assert abs(result.model_only - result.truth) > 0.2 * result.truth
+
+
+@pytest.mark.parametrize("name", ["simple", "three strata of 100"])
+def test_with_enough_gold_units_the_95_percent_intervals_cover_about_95_percent(name: str) -> None:
+    result = RESULTS[name]
+    assert abs(result.ppi - CONFIDENCE) <= TOLERANCE
+    assert abs(result.classical - CONFIDENCE) <= TOLERANCE
+
+
+@pytest.mark.parametrize("name", ["three strata of 40", "fifteen strata of 20, a rare category"])
+def test_with_few_gold_units_that_have_the_category_the_intervals_run_narrow(name: str) -> None:
+    result = RESULTS[name]
+    assert result.ppi < CONFIDENCE - TOLERANCE
+    assert result.classical < CONFIDENCE
+    assert result.ppi > 0.85
+
+
+@pytest.mark.parametrize("name", list(SIMULATIONS))
+def test_the_ppi_intervals_are_narrower_than_the_classical_ones(name: str) -> None:
+    result = RESULTS[name]
+    assert result.ppi_width < result.classical_width
+    assert result.effective > result.gold
