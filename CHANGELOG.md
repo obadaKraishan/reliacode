@@ -190,6 +190,35 @@ All notable changes to this project are recorded here. The format follows
     unchanged too.
   - `docs/backends.md` has a section with an example from start to finish for each path, and
     Anthropic's documentation quoted as read on 2026-11-25.
+- Prevalence with prediction-powered inference (PPI++), with no new dependency:
+  - `reliacode.variable_prevalence(codebook, codes, variable, gold=...)` and
+    `reliacode.codebook_prevalence(codebook, codes, gold=...)` estimate the share of units with
+    each code of a variable, nominal or ordinal. They use the model's codes on every unit and the
+    gold codes on a random sample, both from `read_codes`. Each code gets the PPI++ estimate with
+    a normal interval (95% by default), the classical estimate from the gold sample alone, the
+    model-only share, the weight lambda and the effective number of gold units.
+  - Lambda is tuned for each code and clipped to 0 to 1, with a note when it is clipped, or
+    fixed with `model_weight=` (0 is the classical estimate, 1 plain PPI).
+  - Gold samples can be simple or stratified (`strata=`, a mapping from unit to stratum). Each
+    stratum's share is its share of the units with a model code, and one lambda serves all
+    strata. A unit without a stratum is an error that names it.
+  - With several gold coders, a unit's label is the share of them who gave the code, so two who
+    differ give 0.5. One coder whose value is empty where the coders differ gives the agreed
+    units only.
+  - Units without a model code, sampled units without a gold value, and gold units without a
+    model code are counted, left out and noted, with the assumption that they are missing at
+    random. A figure that is not defined is `None` with a reason that names the stratum. Notes
+    flag codes with fewer than 10 gold units that have them or lack them, clipped intervals,
+    estimates outside 0 to 1, and intervals with no width.
+  - The results (`VariablePrevalence`, `CodebookPrevalence`, `CategoryPrevalence`,
+    `PrevalenceEstimate`, `Stratum`) record the method, the design and its strata, the weighting,
+    the numbers of units, the confidence, the kind of interval, the codebook's content hash and
+    the version, and give `table()`.
+  - Checked against ppi_py 0.2.3 to within 1e-9, with reliacode's divisor of m - 1 pinned
+    beside ppi_py's. Also checked against a two-stratum case worked out by hand, and by seeded
+    simulations of coverage.
+  - `docs/prevalence.md`: an example, the formulas and the derivation of lambda, the
+    assumptions, how well the interval covers, and how to report it.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,
