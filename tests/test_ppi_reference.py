@@ -28,7 +28,8 @@ from statistics import NormalDist
 
 import pytest
 
-from helpers import FIXTURES
+from helpers import FIXTURES, one_variable
+from reliacode import parse_codebook, read_codes, variable_prevalence
 from reliacode.prevalence import _covariance, _ppi, _Stratum, _tuned_weight, _weight_formula
 from reliacode.prevalence import _WeightTerms as Terms
 
@@ -124,3 +125,36 @@ def test_reliacodes_interval_is_ppi_pys_widened_by_its_divisor(number: int) -> N
         # factor between their square roots.
         ratio = (ours["high"] - ours["low"]) / (reference["high"] - reference["low"])
         assert math.sqrt(big_n / (big_n - 1)) - 1e-12 <= ratio <= math.sqrt(n / (n - 1)) + 1e-12
+
+
+@pytest.mark.parametrize("number", range(6), ids=NAMES)
+def test_the_public_functions_give_what_the_core_gives_on_ppi_pys_data(number: int) -> None:
+    data = SETS[number]
+    codebook = parse_codebook(one_variable(["yes", "no"]))
+    found = [
+        {
+            "unit": f"p{n}",
+            "coder": "model",
+            "variable": "v",
+            "value": "yes" if code == "1" else "no",
+        }
+        for n, code in enumerate(data["model"])
+    ]
+    for n, label in enumerate(data["labels"]):
+        # A label of 0.5 is two gold coders who differ; ben codes only those units.
+        anna = "yes" if label > 0 else "no"
+        found.append({"unit": f"p{n}", "coder": "anna", "variable": "v", "value": anna})
+        if label == 0.5:
+            found.append({"unit": f"p{n}", "coder": "ben", "variable": "v", "value": "no"})
+    codes = read_codes(codebook, found)
+    gold = ["anna", "ben"] if "ben" in codes.coders else ["anna"]
+    tuned = variable_prevalence(codebook, codes, "v", gold=gold).category("yes")
+    core = stratum(data)
+    assert tuned.tuned_weight == pytest.approx(_tuned_weight([core]), abs=1e-12)
+    weight = tuned.model_weight
+    assert tuned.ppi.value == pytest.approx(_ppi([core], weight)[0], abs=1e-12)
+    assert tuned.ppi.standard_error == pytest.approx(math.sqrt(_ppi([core], weight)[1]), abs=1e-12)
+    given = variable_prevalence(codebook, codes, "v", gold=gold, model_weight=0.5)
+    assert given.category("yes").ppi.value == pytest.approx(
+        data["given"]["0.5"]["estimate"], abs=1e-9
+    )
