@@ -12,9 +12,10 @@ will also keep a ledger of tokens and cost, and write a methods-section paragrap
 model, the prompt, the codebook's content hash and the reliability, so the analysis can be audited
 and repeated.
 
-> **Status: early development.** The codebook format, the `code()` runner, the ledger and the
-> reliability module exist so far. The other modules are planned (see below and the issue
-> tracker). Nothing is on PyPI yet, and the API will change before v0.1.0.
+> **Status: early development.** The codebook format, the `code()` runner, the ledger, the
+> reliability module and prevalence with prediction-powered inference exist so far. The other
+> modules are planned (see below and the issue tracker). Nothing is on PyPI yet, and the API will
+> change before v0.1.0.
 
 ## Codebooks
 A codebook is a YAML file. Here is a shortened version of
@@ -133,6 +134,24 @@ result.table()  # one row per variable: alpha and kappa with their intervals, un
 A figure that is not defined, such as alpha when every value is the same code, is `None` with a
 reason, never 0 or 1. See [docs/reliability.md](docs/reliability.md).
 
+## Prevalence
+When a model codes every unit and gold coders code a random sample, prediction-powered
+inference (PPI++) estimates how common each code is. It takes the model's share over all units
+and corrects it by the model's errors on the gold sample. The interval stays valid whatever the
+model's errors are, and is narrower than the gold sample alone would give. Each estimate sits
+beside the classical estimate from the gold sample alone, the model-only share, the weight the
+model's codes got and how many gold units the estimate is worth. Gold samples can be simple or
+stratified, and gold codes can come from one coder or several:
+
+```python
+codes = reliacode.read_codes(codebook, "gold_codes.csv", run=run)  # the model is "model"
+result = reliacode.codebook_prevalence(codebook, codes, gold=["anna", "ben"])
+result.table()  # one row per variable and code: PPI, classical and model-only estimates
+```
+
+The estimate assumes the gold units are a random sample of the units the model coded (within
+strata, when `strata=` is given). See [docs/prevalence.md](docs/prevalence.md).
+
 ## Planned modules (v0.1)
 | Module | What it does | Status |
 |---|---|---|
@@ -142,7 +161,7 @@ reason, never 0 or 1. See [docs/reliability.md](docs/reliability.md).
 | Reliability | Krippendorff's alpha and Cohen's kappa with bootstrap CIs | done ([#3](https://github.com/obadaKraishan/reliacode/issues/3)) |
 | One call per unit | All of a text's variables in one call, with rules across variables checked in the answer | done ([#22](https://github.com/obadaKraishan/reliacode/issues/22)) |
 | Anthropic's own API | Prompt caching and Message Batches, with cache and batch prices in the ledger and a resume that never pays twice | done ([#24](https://github.com/obadaKraishan/reliacode/issues/24)) |
-| PPI | Prediction-powered inference for prevalence estimates | planned ([#4](https://github.com/obadaKraishan/reliacode/issues/4)) |
+| PPI | Prediction-powered inference for prevalence estimates | done ([#4](https://github.com/obadaKraishan/reliacode/issues/4)) |
 | Methods exporter | A Markdown and LaTeX methods paragraph | planned ([#5](https://github.com/obadaKraishan/reliacode/issues/5)) |
 
 A documentation site ([#6](https://github.com/obadaKraishan/reliacode/issues/6)) and two case studies on public human-coded data ([#7](https://github.com/obadaKraishan/reliacode/issues/7), [#8](https://github.com/obadaKraishan/reliacode/issues/8)) are planned for v0.1 as well. The [v0.1.0 milestone](https://github.com/obadaKraishan/reliacode/milestone/1) tracks the schedule.

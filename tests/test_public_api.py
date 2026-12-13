@@ -447,3 +447,117 @@ def test_the_reliability_records_are_frozen_and_refuse_unknown_fields() -> None:
     for record in (reliacode.Codes, reliacode.VariableReliability, reliacode.CodebookReliability):
         assert record.model_config["frozen"] is True
         assert record.model_config["extra"] == "forbid"
+
+
+# The prevalence API ------------------------------------------------------------------------------
+
+PREVALENCE_NAMES = [
+    "CodebookPrevalence",
+    "VariablePrevalence",
+    "codebook_prevalence",
+    "variable_prevalence",
+]
+
+
+@pytest.mark.parametrize("name", PREVALENCE_NAMES)
+def test_every_prevalence_name_is_exported(name: str) -> None:
+    assert name in reliacode.__all__
+    assert hasattr(reliacode, name)
+
+
+def test_the_prevalence_functions_keep_their_parameters() -> None:
+    settings = [
+        ("model", "KEYWORD_ONLY", "model"),
+        ("strata", "KEYWORD_ONLY", None),
+        ("confidence", "KEYWORD_ONLY", 0.95),
+        ("model_weight", "KEYWORD_ONLY", None),
+    ]
+    assert parameters(reliacode.variable_prevalence) == [
+        ("codebook", "POSITIONAL_OR_KEYWORD", EMPTY),
+        ("codes", "POSITIONAL_OR_KEYWORD", EMPTY),
+        ("variable", "POSITIONAL_OR_KEYWORD", EMPTY),
+        ("gold", "KEYWORD_ONLY", EMPTY),
+        *settings,
+    ]
+    assert parameters(reliacode.codebook_prevalence) == [
+        ("codebook", "POSITIONAL_OR_KEYWORD", EMPTY),
+        ("codes", "POSITIONAL_OR_KEYWORD", EMPTY),
+        ("gold", "KEYWORD_ONLY", EMPTY),
+        ("variables", "KEYWORD_ONLY", None),
+        *settings,
+    ]
+
+
+def test_the_prevalence_records_keep_their_fields() -> None:
+    from reliacode.prevalence import CategoryPrevalence, PrevalenceEstimate, Stratum
+
+    assert list(PrevalenceEstimate.model_fields) == [
+        "value",
+        "standard_error",
+        "low",
+        "high",
+        "reason",
+    ]
+    assert list(CategoryPrevalence.model_fields) == [
+        "code",
+        "ppi",
+        "classical",
+        "model_only",
+        "model_weight",
+        "tuned_weight",
+        "effective_gold_units",
+        "gold_with_code",
+        "gold_without_code",
+        "notes",
+    ]
+    assert list(Stratum.model_fields) == ["name", "population_units", "gold_units", "share"]
+    assert list(reliacode.VariablePrevalence.model_fields) == [
+        "variable",
+        "type",
+        "model",
+        "gold",
+        "design",
+        "weighting",
+        "categories",
+        "strata",
+        "population_units",
+        "uncoded_units",
+        "gold_units",
+        "gold_missing_units",
+        "gold_uncoded_units",
+        "split_units",
+        "notes",
+        "confidence",
+        "method",
+        "interval",
+        "codebook_hash",
+        "reliacode_version",
+    ]
+    assert list(reliacode.CodebookPrevalence.model_fields) == [
+        "codebook_name",
+        "codebook_version",
+        "codebook_hash",
+        "model",
+        "gold",
+        "design",
+        "weighting",
+        "variables",
+        "confidence",
+        "method",
+        "interval",
+        "reliacode_version",
+    ]
+
+
+def test_the_prevalence_records_are_frozen_and_refuse_unknown_fields() -> None:
+    from reliacode.prevalence import CategoryPrevalence, PrevalenceEstimate, Stratum
+
+    for record in (
+        PrevalenceEstimate,
+        CategoryPrevalence,
+        Stratum,
+        reliacode.VariablePrevalence,
+        reliacode.CodebookPrevalence,
+    ):
+        assert record.model_config["frozen"] is True
+        assert record.model_config["extra"] == "forbid"

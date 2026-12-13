@@ -649,19 +649,7 @@ def codebook_reliability(
 
     _check_inputs(codebook, codes)
     resamples, seed, confidence = _bootstrap_settings(resamples, seed, confidence)
-    if variables is None:
-        names = [variable.name for variable in codebook.variables]
-    else:
-        names = [variables] if isinstance(variables, str) else list(variables)
-        if not names:
-            raise ValueError(
-                "variables is empty. Name at least one, or leave it out to compare them all."
-            )
-        for name in names:
-            codebook.variable(name)  # a KeyError that lists the codebook's variables
-        repeated = sorted({name for name in names if names.count(name) > 1})
-        if repeated:
-            raise ValueError(f'The variable "{repeated[0]}" is named more than once in variables.')
+    names = _chosen_variables(codebook, variables, "compare")
     results = tuple(
         variable_reliability(
             codebook,
@@ -685,6 +673,25 @@ def codebook_reliability(
         confidence=confidence,
         reliacode_version=__version__,
     )
+
+
+def _chosen_variables(
+    codebook: Codebook, variables: Sequence[str] | str | None, verb: str
+) -> list[str]:
+    """The names of the variables asked for, in the order given; all of them by default."""
+    if variables is None:
+        return [variable.name for variable in codebook.variables]
+    names = [variables] if isinstance(variables, str) else list(variables)
+    if not names:
+        raise ValueError(
+            f"variables is empty. Name at least one, or leave it out to {verb} them all."
+        )
+    for name in names:
+        codebook.variable(name)  # a KeyError that lists the codebook's variables
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise ValueError(f'The variable "{repeated[0]}" is named more than once in variables.')
+    return names
 
 
 def _check_inputs(codebook: object, codes: object) -> None:
@@ -711,6 +718,11 @@ def _bootstrap_settings(
         seed = random.SystemRandom().randrange(2**32)
     elif isinstance(seed, bool) or not isinstance(seed, int):
         raise TypeError(f"seed should be a whole number, such as 20261124, but it is {seed!r}.")
+    return resamples, seed, _check_confidence(confidence)
+
+
+def _check_confidence(confidence: object) -> float:
+    """The confidence level as a float, or a ValueError that says how to write it."""
     if (
         isinstance(confidence, bool)
         or not isinstance(confidence, (int, float))
@@ -725,7 +737,7 @@ def _bootstrap_settings(
             f"confidence should be a share between 0 and 1, such as 0.95, but it is "
             f"{confidence!r}.{hint}"
         )
-    return resamples, seed, float(confidence)
+    return float(confidence)
 
 
 class _Data(NamedTuple):
