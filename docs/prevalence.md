@@ -168,6 +168,8 @@ gold sample was drawn within strata, always give `strata`.
   value needs a stratum. A unit without one is an error that names it.
 - **Each stratum needs at least two gold units with a value for the variable**, or its variance
   cannot be estimated. Otherwise the estimate is `None`, with a reason that names the stratum.
+- **A large stratum with few gold units that have a code gets a note**, since the interval may then
+  cover less than 95% (see "How well the interval covers" below).
 - **One weight serves all strata.** The tuned weight is the one that makes the combined interval
   narrowest (see the formulas below).
 
@@ -207,6 +209,25 @@ how much that matters for each code. When the two estimates are close, as here, 
 matters little. When they are far apart, report both, or look at the variables with fewer
 differing units (`split_units` counts them).
 
+The result cannot tell what a coder called `"agreed"` stands for. Say it in a line of your own
+words with `gold_rule`, and the result keeps it for the methods section:
+
+```python
+agreed = reliacode.variable_prevalence(
+    codebook,
+    codes,
+    "incivility_form",
+    gold="agreed",
+    strata=sites,
+    gold_rule="agreed units only",
+)
+```
+
+`agreed.gold_rule` is now `"agreed units only"`, and it is saved with the result.
+`codebook_prevalence` takes `gold_rule` too, and keeps it with every variable. The text changes no
+figure, and reliacode does not check it against the codes. It must be one line and not empty.
+Without it, `gold_rule` is `None`.
+
 ## What each figure means
 
 Each category's result (`result.category("aspersion")`) holds:
@@ -237,10 +258,11 @@ The variable's result counts what the figures rest on:
   interval assumes they are missing at random.
 - `split_units` are gold units whose coders gave different codes.
 
-The result also records `design` (`"simple"` or `"stratified"`), the `strata` with their counts
-and shares, `weighting` (`"tuned"` or `"fixed"`), `confidence`, `method`, `interval`, the
-codebook's content hash and the version of reliacode. `codebook_prevalence` does the same for
-every variable, and its `table()` has one row per variable and code.
+The result also records `gold_rule` (your line on how the gold values were settled, or `None`),
+`design` (`"simple"` or `"stratified"`), the `strata` with their counts and shares, `weighting`
+(`"tuned"` or `"fixed"`), `confidence`, `method`, `interval`, the codebook's content hash and the
+version of reliacode. `codebook_prevalence` does the same for every variable, and its `table()` has
+one row per variable and code.
 
 ## How to read λ and the effective number of gold units
 
@@ -316,6 +338,43 @@ The intervals then run narrow, and they miss mostly on the high side: in three m
 or more, the true share lies above the interval. The shortfall comes from the normal interval
 itself, not from PPI, since the classical interval falls short as well. Treat such intervals as
 rough. Where you can, code more units in the strata where the code is rare.
+
+### The note on a large stratum
+
+In a stratified design, a code gets a note when a stratum holds at least 10% of the population and
+fewer than 5 of its gold units have the code. It gets one too when fewer than 5 of them lack the
+code, as happens with a code near 100%. A unit the coders split on counts as the share of them who
+gave the code. In the example above, no gold comment from the news site has `vulgarity`, so that
+code's `notes` in `by_site` say:
+
+`The stratum "news" holds 50% of the population, but only 0 of its 100 gold units have "vulgarity" (fewer than 5), so the interval may cover less than its nominal 95%. See "How well the interval covers" in docs/prevalence.md.`
+
+When several strata are short, one note names them all. A code that a stratum never uses gets the
+note as well: the gold units alone cannot tell a code that is absent from one that is rare.
+
+Both limits, 10% and 5, were set from simulations: the four designs above and three more, with
+2,000 samples each. "3 x 40" stands for the 3 strata with 40 gold units each, and "15 x 20" for the
+15 strata with 20 each:
+
+| Design | PPI | Samples with the note | PPI with the note | PPI without it |
+|---|---|---|---|---|
+| simple, 200 | 95.2% | 0.0% | none | 95.2% |
+| 3 x 20 | 88.2% | 97.5% | 88.6% | 76.5% |
+| 3 x 40 | 90.9% | 65.8% | 89.4% | 93.7% |
+| 3 x 100 | 94.6% | 2.2% | 20.0% | 96.3% |
+| 3 x 200 | 94.5% | 0.0% | none | 94.5% |
+| 15 x 20, 1% to 5% | 89.7% | 100.0% | 89.7% | none |
+| 15 x 20, 5% to 60% | 94.0% | 8.4% | 94.1% | 93.9% |
+
+The note comes with most samples of the three designs whose intervals cover too little, and with
+few samples of the others. With a limit of 6 units instead of 5, it would come with more samples of
+the 3 x 40 design (81.9%), but also with 21.4% of the samples in the last row, whose intervals cover
+about as they should.
+
+**The absence of the note is not a guarantee.** In the 3 x 20 design, the few samples without it do
+no better. And with many small strata, none may hold 10% of the population, so the note cannot
+appear: with 15 strata of equal size, 20 gold units in each and a code at 1% to 5%, the intervals
+covered 91.5%. There, only the note on fewer than 10 gold units in the whole sample can warn you.
 
 ## The formulas
 
@@ -400,8 +459,9 @@ Others give a figure with a note in the category's `notes`:
 Report each estimate with its interval, beside the classical and model-only figures. Name the
 method (prediction-powered inference, PPI++, with a normal interval), the design and its strata,
 the number of units with a model code and of gold units, λ and the effective number of gold
-units. Say how differing coders were handled (shares or agreed units only) and how many units
-were left out, and give the model, the version of reliacode and the codebook's content hash.
+units. Say how differing coders were handled (shares or agreed units only, which `gold_rule` can
+keep with the result) and how many units were left out, and give the model, the version of
+reliacode and the codebook's content hash.
 
 For example: "A model coded all 2,000 comments, and two coders coded 100 drawn at random from
 each of the two sites. Aspersion was estimated by prediction-powered inference (PPI++;

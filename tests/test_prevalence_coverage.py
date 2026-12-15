@@ -14,7 +14,7 @@ With enough gold units, the intervals cover about 95% of the time. With few gold
 the category in a stratum that holds much of the population, the normal interval runs narrow;
 two simulations pin how much, and the docs say so.
 
-The same simulations, with three more designs, show when the note on such a stratum comes
+The same simulations, with four more designs, show when the note on such a stratum comes
 (``LARGE_SHARE`` and ``FEW_IN_STRATUM`` were chosen from them): with most samples of the designs
 whose intervals run narrow, and with few samples of the others.
 """
@@ -27,7 +27,14 @@ from typing import NamedTuple
 
 import pytest
 
-from reliacode.prevalence import _ppi, _short_strata, _Stratum, _tuned_weight
+from reliacode.prevalence import (
+    FEW_IN_STRATUM,
+    LARGE_SHARE,
+    _ppi,
+    _short_strata,
+    _Stratum,
+    _tuned_weight,
+)
 
 DRAWS = 2000
 CONFIDENCE = 0.95
@@ -85,11 +92,16 @@ SIMULATIONS = {
 }
 ENOUGH = list(SIMULATIONS)[:2]
 FEW = list(SIMULATIONS)[2:]
-#: Three more designs, for the note on a large stratum: the strata, the seed.
+#: More designs, for the note on a large stratum: the strata, the seed. In the last, no stratum is
+#: large enough for the note.
 MORE_SIMULATIONS = {
     "3 x 20": (three_strata(20), 20261217),
     "3 x 200": (three_strata(200), 20261218),
     "15 x 20, 5% to 60%": (fifteen_strata(0.05, 0.60), 20261219),
+    "15 equal strata x 20, 1% to 5%": (
+        [design._replace(population=12000) for design in fifteen_strata(0.01, 0.05)],
+        20261220,
+    ),
 }
 
 
@@ -114,6 +126,18 @@ class Coverage(NamedTuple):
     noted: int
     covered_noted: int
     covered_other: int
+    #: Samples that would have the note if it came with one gold unit more.
+    noted_one_higher: int
+
+
+def would_have_the_note(designs: list[Design], sample: list[_Stratum], limit: int) -> bool:
+    """The note's rule written out a second time, with any limit."""
+    total = sum(design.population for design in designs)
+    return len(designs) > 1 and any(
+        min(sum(stratum.labels), design.gold - sum(stratum.labels)) < limit
+        for design, stratum in zip(designs, sample, strict=True)
+        if design.population / total >= LARGE_SHARE
+    )
 
 
 def draw(rng: random.Random, population: int, count: int) -> list[int]:
@@ -138,7 +162,7 @@ def simulate(designs: list[Design], seed: int) -> Coverage:
     gold = sum(design.gold for design in designs)
     truth_share = sum(sum(truth) for truth, _ in strata) / total
     covered = {"ppi": 0, "classical": 0}
-    above = below = few = noted = covered_noted = 0
+    above = below = few = noted = covered_noted = noted_one_higher = 0
     widths: dict[str, list[float]] = {"ppi": [], "classical": []}
     effective = []
     for _ in range(DRAWS):
@@ -162,6 +186,8 @@ def simulate(designs: list[Design], seed: int) -> Coverage:
             covered[name] += value - half <= truth_share <= value + half
             widths[name].append(2 * half)
         value, variance = figures["ppi"]
+        noted_one_higher += would_have_the_note(designs, sample, FEW_IN_STRATUM + 1)
+        assert would_have_the_note(designs, sample, FEW_IN_STRATUM) == any(_short_strata(sample))
         if any(_short_strata(sample)):
             noted += 1
             half = Z * math.sqrt(variance)
@@ -189,6 +215,7 @@ def simulate(designs: list[Design], seed: int) -> Coverage:
         noted=noted,
         covered_noted=covered_noted,
         covered_other=covered["ppi"] - covered_noted,
+        noted_one_higher=noted_one_higher,
     )
 
 
@@ -268,3 +295,32 @@ def test_the_docs_report_these_figures() -> None:
     assert (
         "about 9 of the 300 gold units have it, and\n  the note appears for about 6 samples" in DOC
     )
+
+
+def test_the_docs_report_when_the_stratum_note_comes() -> None:
+    def share(covered: int, samples: int) -> str:
+        return f"{100 * covered / samples:.1f}%" if samples else "none"
+
+    equal = NOTED["15 equal strata x 20, 1% to 5%"]
+    rows = []
+    for name, result in NOTED.items():
+        if result is equal:
+            continue
+        row = (
+            f"| {name} | {share(round(result.ppi * DRAWS), DRAWS)} | {share(result.noted, DRAWS)} "
+            f"| {share(result.covered_noted, result.noted)} | "
+            f"{share(result.covered_other, DRAWS - result.noted)} |"
+        )
+        assert row in DOC, row
+        rows.append(row)
+    assert len(rows) == 7
+    text = " ".join(DOC.split())
+    assert (
+        f"at least {LARGE_SHARE:.0%} of the population and fewer than {FEW_IN_STRATUM} of" in text
+    )
+    higher = [
+        share(NOTED[name].noted_one_higher, DRAWS) for name in ("3 x 40", "15 x 20, 5% to 60%")
+    ]
+    assert f"the 3 x 40 design ({higher[0]}), but also with {higher[1]} of the samples" in text
+    assert equal.noted == 0
+    assert f"the intervals covered {share(round(equal.ppi * DRAWS), DRAWS)}." in text
