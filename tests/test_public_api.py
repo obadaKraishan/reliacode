@@ -471,6 +471,7 @@ def test_the_prevalence_functions_keep_their_parameters() -> None:
         ("strata", "KEYWORD_ONLY", None),
         ("confidence", "KEYWORD_ONLY", 0.95),
         ("model_weight", "KEYWORD_ONLY", None),
+        ("gold_rule", "KEYWORD_ONLY", None),
     ]
     assert parameters(reliacode.variable_prevalence) == [
         ("codebook", "POSITIONAL_OR_KEYWORD", EMPTY),
@@ -516,6 +517,7 @@ def test_the_prevalence_records_keep_their_fields() -> None:
         "type",
         "model",
         "gold",
+        "gold_rule",
         "design",
         "weighting",
         "categories",

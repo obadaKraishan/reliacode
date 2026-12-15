@@ -64,6 +64,14 @@ INTERVAL = "normal (central limit theorem)"
 #: With fewer gold units than this that have a category, or that lack it, the normal interval
 #: may be poor, and the result says so.
 FEW = 10
+#: In a stratified design, a stratum with at least LARGE_SHARE of the population and fewer than
+#: FEW_IN_STRATUM gold units that have a category, or that lack it, gets a note of its own: the
+#: whole sample can hold many such units while the stratum that weighs most holds a handful. Both
+#: were set from the simulations in tests/test_prevalence_coverage.py, whose table is in
+#: docs/prevalence.md ("How well the interval covers"). There the note comes with most samples of
+#: the designs whose intervals cover too little, and with few samples of the others.
+LARGE_SHARE = 0.10
+FEW_IN_STRATUM = 5
 #: How many units an error names before it only counts the rest.
 _SHOWN_UNITS = 5
 
@@ -166,6 +174,37 @@ def _weight_formula(terms: Sequence[_WeightTerms]) -> float | None:
     return numerator / denominator
 
 
+class _Short(NamedTuple):
+    """A stratum with a large share of the population and few gold units of one kind."""
+
+    #: Its place among the strata.
+    index: int
+    share: float
+    #: How many of its gold units are of that kind.
+    count: float
+
+
+def _short_strata(strata: Sequence[_Stratum]) -> tuple[list[_Short], list[_Short]]:
+    """The large strata with few gold units that have the category, and those with few that lack
+    it, the largest first. A label that several coders split counts as the fraction it is.
+
+    One stratum is the simple design, where the count over the whole sample says it all."""
+    having: list[_Short] = []
+    lacking: list[_Short] = []
+    if len(strata) < 2:
+        return having, lacking
+    for index, (share, stratum) in enumerate(zip(_shares(strata), strata, strict=True)):
+        if share < LARGE_SHARE:
+            continue
+        with_code = math.fsum(stratum.labels)
+        for short, count in ((having, with_code), (lacking, len(stratum.labels) - with_code)):
+            if count < FEW_IN_STRATUM:
+                short.append(_Short(index, share, count))
+    for short in (having, lacking):
+        short.sort(key=lambda item: -item.share)
+    return having, lacking
+
+
 # Results ---------------------------------------------------------------------------------------
 
 
@@ -232,13 +271,14 @@ class VariablePrevalence(_Record):
     other units the gold coders coded, ``gold_missing_units`` have no gold value for this
     variable and ``gold_uncoded_units`` have no model code; both are left out. ``split_units``
     are gold units whose gold coders gave different codes. ``strata`` is empty in the simple
-    design.
+    design. ``gold_rule`` is the text given to say how the gold values were settled, or ``None``.
     """
 
     variable: str
     type: Literal["nominal", "ordinal"]
     model: str
     gold: tuple[str, ...]
+    gold_rule: str | None = None
     design: Literal["simple", "stratified"]
     weighting: Literal["tuned", "fixed"]
     categories: tuple[CategoryPrevalence, ...]
@@ -301,6 +341,7 @@ def variable_prevalence(
     strata: Mapping[str, str] | None = None,
     confidence: float = CONFIDENCE,
     model_weight: float | None = None,
+    gold_rule: str | None = None,
 ) -> VariablePrevalence:
     """How common each category of ``variable`` is: the PPI++ estimate from the model's codes on
     the population and the gold codes on a sample of it, with the classical (gold only) and
@@ -329,6 +370,9 @@ def variable_prevalence(
         model_weight: lambda, the weight of the model's codes, from 0 to 1; by default it is
             tuned for each category, as in PPI++. 0 gives the classical estimate and 1 plain
             PPI.
+        gold_rule: how the gold values were settled, in one line of your own words, such as
+            ``"agreed units only"``. It is kept with the result, for the methods section, and
+            changes no figure.
 
     Raises:
         CodesError: a value is not one of the variable's codes.
@@ -337,7 +381,7 @@ def variable_prevalence(
             stratum.
     """
     _check_inputs(codebook, codes)
-    settings = _settings(codes, gold, model, strata, confidence, model_weight)
+    settings = _settings(codes, gold, model, strata, confidence, model_weight, gold_rule)
     target = codebook.variable(variable)
     grouped = _grouped(codes, settings)
     _check_strata(settings, [grouped.values.get(target.name, [])])
@@ -386,6 +430,7 @@ def codebook_prevalence(
     strata: Mapping[str, str] | None = None,
     confidence: float = CONFIDENCE,
     model_weight: float | None = None,
+    gold_rule: str | None = None,
 ) -> CodebookPrevalence:
     """How common each category of every variable of the codebook (or the ones named) is.
 
@@ -394,7 +439,8 @@ def codebook_prevalence(
     Args:
         codebook: the codebook the units were coded with.
         codes: the model's codes and the gold codes, from :func:`reliacode.read_codes`.
-        gold, model, strata, confidence, model_weight: as in :func:`variable_prevalence`.
+        gold, model, strata, confidence, model_weight, gold_rule: as in
+            :func:`variable_prevalence`. Each variable's result keeps the ``gold_rule``.
         variables: the name of one variable, or a list of names. All variables by default, in
             codebook order; a variable without codes gets a result that says so.
 
@@ -407,7 +453,7 @@ def codebook_prevalence(
     from reliacode import __version__  # here, because the package imports this module
 
     _check_inputs(codebook, codes)
-    settings = _settings(codes, gold, model, strata, confidence, model_weight)
+    settings = _settings(codes, gold, model, strata, confidence, model_weight, gold_rule)
     names = _chosen_variables(codebook, variables, "estimate")
     grouped = _grouped(codes, settings)
     _check_strata(settings, [grouped.values.get(name, []) for name in names])
@@ -439,6 +485,7 @@ class _Settings(NamedTuple):
     confidence: float
     #: The weight given, or None to tune it.
     weight: float | None
+    gold_rule: str | None
 
 
 def _design(settings: _Settings) -> Literal["simple", "stratified"]:
@@ -456,6 +503,7 @@ def _settings(
     strata: object,
     confidence: object,
     model_weight: object,
+    gold_rule: object,
 ) -> _Settings:
     known = codes.coders
     listed = ", ".join(known)
@@ -504,6 +552,7 @@ def _settings(
         strata=_strata(strata),
         confidence=_check_confidence(confidence),
         weight=_check_weight(model_weight),
+        gold_rule=_check_gold_rule(gold_rule),
     )
 
 
@@ -565,6 +614,24 @@ def _check_weight(weight: object) -> float | None:
             f"plain PPI), or None to tune it, but it is {weight!r}."
         )
     return float(weight)
+
+
+def _check_gold_rule(rule: object) -> str | None:
+    if rule is None:
+        return None
+    if not isinstance(rule, str):
+        raise TypeError(
+            "gold_rule should be text that says how the gold values were settled, such as "
+            f'gold_rule="agreed units only", but it is {describe(rule)}.'
+        )
+    if not rule.strip():
+        raise ValueError(
+            "gold_rule is empty. Say how the gold values were settled, such as "
+            'gold_rule="agreed units only", or leave it out.'
+        )
+    if rule.splitlines() != [rule]:  # also refuses a line break at the end
+        raise ValueError("gold_rule has a line break. Write it on one line.")
+    return rule
 
 
 class _Grouped(NamedTuple):
@@ -667,6 +734,7 @@ def _variable_result(
         type=variable.type,
         model=settings.model,
         gold=settings.gold,
+        gold_rule=settings.gold_rule,
         design=_design(settings),
         weighting=_weighting(settings),
         categories=tuple(_category(data, code, reason) for code in variable.codes),
@@ -783,6 +851,7 @@ def _category(data: _Data, code: str, reason: str | None) -> CategoryPrevalence:
         tuned = _tuned_weight(strata)
         weight = _clipped_weight(tuned, code, data, notes)
     notes += _few_notes(code, with_code, data.gold_units - with_code, data.gold_units)
+    notes += _stratum_notes(code, strata, data)
     z = NormalDist().inv_cdf(1 - (1 - data.settings.confidence) / 2)
     value, variance = _ppi(strata, 0.0 if weight is None else weight)
     classical_value, classical_variance = _ppi(strata, 0.0)
@@ -835,6 +904,37 @@ def _few_notes(code: str, with_code: float, without_code: float, gold_units: int
                 f'Only {count:g} of the {gold_units:,} gold units {verb} "{code}" (fewer than '
                 f"{FEW}), so the normal interval may be poor."
             )
+    return notes
+
+
+def _stratum_notes(code: str, strata: Sequence[_Stratum], data: _Data) -> list[str]:
+    notes = []
+    for short, verb in zip(_short_strata(strata), ("have", "lack"), strict=True):
+        if not short:
+            continue
+        if len(short) == 1:
+            index, share, count = short[0]
+            found = (
+                f'The stratum "{data.names[index]}" holds {share:.0%} of the population, but '
+                f'only {count:g} of its {len(strata[index].labels):,} gold units {verb} "{code}" '
+                f"(fewer than {FEW_IN_STRATUM})"
+            )
+        else:
+            listed = [
+                f'"{data.names[index]}" ({share:.0%} of the population; {count:g} of '
+                f"{len(strata[index].labels):,} gold units)"
+                for index, share, count in short
+            ]
+            found = (
+                f"The strata {', '.join(listed[:-1])} and {listed[-1]} each hold a large share of "
+                f'the population, but few of their gold units {verb} "{code}" (fewer than '
+                f"{FEW_IN_STRATUM} in each)"
+            )
+        notes.append(
+            f"{found}, so the interval may cover less than its nominal "
+            f'{100 * data.settings.confidence:g}%. See "How well the interval covers" in '
+            "docs/prevalence.md."
+        )
     return notes
 
 

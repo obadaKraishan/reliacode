@@ -219,6 +219,13 @@ All notable changes to this project are recorded here. The format follows
     simulations of coverage.
   - `docs/prevalence.md`: an example, the formulas and the derivation of lambda, the
     assumptions, how well the interval covers, and how to report it.
+  - In a stratified design, a code gets a note that names each stratum that holds at least 10% of
+    the population but has fewer than 5 gold units with the code, or without it. The interval may
+    then cover less than its nominal level, even when the whole sample has many such units. Both
+    limits were set from the simulations, and `docs/prevalence.md` has the table. No estimate or
+    interval changes.
+  - `gold_rule=` takes a line of text on how the gold values were settled, such as "agreed units
+    only", and `VariablePrevalence.gold_rule` keeps it with the result (`None` by default).
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

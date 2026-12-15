@@ -110,6 +110,21 @@ def test_agreed_units_only_leave_out_the_units_where_the_coders_differ(
     assert page["result"].split_units == 6
 
 
+def test_the_note_on_a_large_stratum_is_the_real_one(page: dict[str, object]) -> None:
+    by_site = page["by_site"]
+    notes = [note for note in by_site.category("vulgarity").notes if "nominal" in note]
+    assert len(notes) == 1
+    assert f"`{notes[0]}`" in DOC
+    assert not any("nominal" in note for note in by_site.category("aspersion").notes)
+
+
+def test_the_gold_rule_is_kept_with_the_result(page: dict[str, object]) -> None:
+    assert page["agreed"].gold_rule == "agreed units only"
+    assert page["choice"].gold_rule is None
+    assert page["agreed"].categories == page["choice"].categories
+    assert '`agreed.gold_rule` is now `"agreed units only"`' in DOC
+
+
 def yes_no(model: dict[str, str | None], gold: dict[str, str | None]):
     found = [{"unit": u, "coder": "model", "variable": "v", "value": c} for u, c in model.items()]
     found += [{"unit": u, "coder": "anna", "variable": "v", "value": c} for u, c in gold.items()]
