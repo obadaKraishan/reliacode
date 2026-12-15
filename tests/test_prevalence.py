@@ -448,6 +448,111 @@ def test_a_split_counts_as_half_toward_the_few_units_note() -> None:
     ) in yes.notes
 
 
+# The note on a large stratum with few gold units of one kind ----------------------------------
+
+
+def three_by_40(
+    with_yes: tuple[int, int, int], sizes: tuple[int, int, int] = (400, 150, 50)
+) -> tuple[dict[str, str | None], dict[str, str | None], dict[str, str]]:
+    """The model's codes, anna's codes and the strata of an invented stratified sample: 40 gold
+    units from each of "forum", "news" and "blog", ``with_yes`` of them "yes"."""
+    model: dict[str, str | None] = {}
+    anna: dict[str, str | None] = {}
+    strata = {}
+    for name, size, count in zip(("forum", "news", "blog"), sizes, with_yes, strict=True):
+        for n in range(size):
+            unit = f"{name}{n}"
+            strata[unit] = name
+            model[unit] = "yes" if n % 3 == 0 else "no"
+            if n < 40:
+                anna[unit] = "yes" if n < count else "no"
+    return model, anna, strata
+
+
+def stratum_notes(result: VariablePrevalence, code: str) -> list[str]:
+    return [note for note in result.category(code).notes if "nominal" in note]
+
+
+def test_a_large_stratum_with_few_gold_units_that_have_the_code_gets_a_note() -> None:
+    model, anna, strata = three_by_40((4, 14, 28))
+    codes = yes_no(model, {"anna": anna})
+    result = variable_prevalence(YES_NO, codes, "v", gold="anna", strata=strata)
+    # 46 of the 120 gold units have "yes", so the note on the whole sample stays away.
+    assert result.category("yes").gold_with_code == 46
+    assert not any("may be poor" in note for note in result.category("yes").notes)
+    assert stratum_notes(result, "yes") == [
+        'The stratum "forum" holds 67% of the population, but only 4 of its 40 gold units have '
+        '"yes" (fewer than 5), so the interval may cover less than its nominal 95%. See "How well '
+        'the interval covers" in docs/prevalence.md.'
+    ]
+    # The same four units are the ones that lack "no", the code near 100%.
+    assert stratum_notes(result, "no") == [
+        'The stratum "forum" holds 67% of the population, but only 4 of its 40 gold units lack '
+        '"no" (fewer than 5), so the interval may cover less than its nominal 95%. See "How well '
+        'the interval covers" in docs/prevalence.md.'
+    ]
+    wider = variable_prevalence(YES_NO, codes, "v", gold="anna", strata=strata, confidence=0.975)
+    assert "less than its nominal 97.5%." in stratum_notes(wider, "yes")[0]
+
+
+def test_a_balanced_stratified_sample_gets_no_such_note() -> None:
+    for with_yes in ((14, 14, 20), (5, 14, 28), (35, 14, 28)):
+        model, anna, strata = three_by_40(with_yes)
+        result = variable_prevalence(
+            YES_NO, yes_no(model, {"anna": anna}), "v", gold="anna", strata=strata
+        )
+        assert stratum_notes(result, "yes") == stratum_notes(result, "no") == []
+
+
+def test_a_split_label_counts_as_a_fraction_toward_the_stratum_note() -> None:
+    model, anna, strata = three_by_40((5, 14, 28))
+    agreeing = yes_no(model, {"anna": anna, "ben": anna})
+    result = variable_prevalence(YES_NO, agreeing, "v", gold=["anna", "ben"], strata=strata)
+    assert stratum_notes(result, "yes") == []
+    ben = anna | {"forum0": "no"}
+    split = yes_no(model, {"anna": anna, "ben": ben})
+    result = variable_prevalence(YES_NO, split, "v", gold=["anna", "ben"], strata=strata)
+    (note,) = stratum_notes(result, "yes")
+    assert 'only 4.5 of its 40 gold units have "yes" (fewer than 5)' in note
+
+
+def test_only_a_stratum_with_a_tenth_of_the_population_or_more_gets_the_note() -> None:
+    # "blog" has 2 gold units with "yes": a share of exactly 10%, then one just below it.
+    for sizes, noted in (((400, 140, 60), True), ((400, 141, 60), False)):
+        model, anna, strata = three_by_40((14, 14, 2), sizes)
+        result = variable_prevalence(
+            YES_NO, yes_no(model, {"anna": anna}), "v", gold="anna", strata=strata
+        )
+        assert bool(stratum_notes(result, "yes")) is noted
+        assert result.strata[0].name == "blog" and (result.strata[0].share >= 0.10) is noted
+
+
+def test_several_such_strata_are_named_in_one_note_the_largest_first() -> None:
+    model, anna, strata = three_by_40((3, 0, 1), (300, 200, 100))
+    result = variable_prevalence(
+        YES_NO, yes_no(model, {"anna": anna}), "v", gold="anna", strata=strata
+    )
+    assert stratum_notes(result, "yes") == [
+        'The strata "forum" (50% of the population; 3 of 40 gold units), "news" (33% of the '
+        'population; 0 of 40 gold units) and "blog" (17% of the population; 1 of 40 gold units) '
+        'each hold a large share of the population, but few of their gold units have "yes" (fewer '
+        'than 5 in each), so the interval may cover less than its nominal 95%. See "How well the '
+        'interval covers" in docs/prevalence.md.'
+    ]
+
+
+def test_a_simple_design_never_gets_the_stratum_note() -> None:
+    model, anna, strata = three_by_40((1, 0, 1))
+    codes = yes_no(model, {"anna": anna})
+    simple = variable_prevalence(YES_NO, codes, "v", gold="anna")
+    assert simple.category("yes").gold_with_code == 2
+    assert stratum_notes(simple, "yes") == stratum_notes(simple, "no") == []
+    # One stratum is the simple design, and the note on the whole sample says it all.
+    one = variable_prevalence(YES_NO, codes, "v", gold="anna", strata=dict.fromkeys(strata, "all"))
+    assert one.category("yes").notes == simple.category("yes").notes
+    assert any("may be poor" in note for note in one.category("yes").notes)
+
+
 # A weight given, and the confidence -------------------------------------------------------------
 
 

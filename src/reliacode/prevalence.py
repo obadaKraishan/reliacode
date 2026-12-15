@@ -64,6 +64,14 @@ INTERVAL = "normal (central limit theorem)"
 #: With fewer gold units than this that have a category, or that lack it, the normal interval
 #: may be poor, and the result says so.
 FEW = 10
+#: In a stratified design, a stratum with at least LARGE_SHARE of the population and fewer than
+#: FEW_IN_STRATUM gold units that have a category, or that lack it, gets a note of its own: the
+#: whole sample can hold many such units while the stratum that weighs most holds a handful. Both
+#: were set from the simulations in tests/test_prevalence_coverage.py, whose table is in
+#: docs/prevalence.md ("How well the interval covers"). There the note comes with most samples of
+#: the designs whose intervals cover too little, and with few samples of the others.
+LARGE_SHARE = 0.10
+FEW_IN_STRATUM = 5
 #: How many units an error names before it only counts the rest.
 _SHOWN_UNITS = 5
 
@@ -164,6 +172,37 @@ def _weight_formula(terms: Sequence[_WeightTerms]) -> float | None:
     if denominator == 0:
         return None
     return numerator / denominator
+
+
+class _Short(NamedTuple):
+    """A stratum with a large share of the population and few gold units of one kind."""
+
+    #: Its place among the strata.
+    index: int
+    share: float
+    #: How many of its gold units are of that kind.
+    count: float
+
+
+def _short_strata(strata: Sequence[_Stratum]) -> tuple[list[_Short], list[_Short]]:
+    """The large strata with few gold units that have the category, and those with few that lack
+    it, the largest first. A label that several coders split counts as the fraction it is.
+
+    One stratum is the simple design, where the count over the whole sample says it all."""
+    having: list[_Short] = []
+    lacking: list[_Short] = []
+    if len(strata) < 2:
+        return having, lacking
+    for index, (share, stratum) in enumerate(zip(_shares(strata), strata, strict=True)):
+        if share < LARGE_SHARE:
+            continue
+        with_code = math.fsum(stratum.labels)
+        for short, count in ((having, with_code), (lacking, len(stratum.labels) - with_code)):
+            if count < FEW_IN_STRATUM:
+                short.append(_Short(index, share, count))
+    for short in (having, lacking):
+        short.sort(key=lambda item: -item.share)
+    return having, lacking
 
 
 # Results ---------------------------------------------------------------------------------------
@@ -783,6 +822,7 @@ def _category(data: _Data, code: str, reason: str | None) -> CategoryPrevalence:
         tuned = _tuned_weight(strata)
         weight = _clipped_weight(tuned, code, data, notes)
     notes += _few_notes(code, with_code, data.gold_units - with_code, data.gold_units)
+    notes += _stratum_notes(code, strata, data)
     z = NormalDist().inv_cdf(1 - (1 - data.settings.confidence) / 2)
     value, variance = _ppi(strata, 0.0 if weight is None else weight)
     classical_value, classical_variance = _ppi(strata, 0.0)
@@ -835,6 +875,37 @@ def _few_notes(code: str, with_code: float, without_code: float, gold_units: int
                 f'Only {count:g} of the {gold_units:,} gold units {verb} "{code}" (fewer than '
                 f"{FEW}), so the normal interval may be poor."
             )
+    return notes
+
+
+def _stratum_notes(code: str, strata: Sequence[_Stratum], data: _Data) -> list[str]:
+    notes = []
+    for short, verb in zip(_short_strata(strata), ("have", "lack"), strict=True):
+        if not short:
+            continue
+        if len(short) == 1:
+            index, share, count = short[0]
+            found = (
+                f'The stratum "{data.names[index]}" holds {share:.0%} of the population, but '
+                f'only {count:g} of its {len(strata[index].labels):,} gold units {verb} "{code}" '
+                f"(fewer than {FEW_IN_STRATUM})"
+            )
+        else:
+            listed = [
+                f'"{data.names[index]}" ({share:.0%} of the population; {count:g} of '
+                f"{len(strata[index].labels):,} gold units)"
+                for index, share, count in short
+            ]
+            found = (
+                f"The strata {', '.join(listed[:-1])} and {listed[-1]} each hold a large share of "
+                f'the population, but few of their gold units {verb} "{code}" (fewer than '
+                f"{FEW_IN_STRATUM} in each)"
+            )
+        notes.append(
+            f"{found}, so the interval may cover less than its nominal "
+            f'{100 * data.settings.confidence:g}%. See "How well the interval covers" in '
+            "docs/prevalence.md."
+        )
     return notes
 
 
