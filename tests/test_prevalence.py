@@ -678,6 +678,37 @@ def test_the_result_records_what_the_methods_section_needs() -> None:
     assert len(result.table()) == 3
 
 
+# The gold rule -----------------------------------------------------------------------------------
+
+
+def test_the_gold_rule_is_kept_as_it_was_given_and_changes_no_figure() -> None:
+    codes, strata = invented(13)
+    rule = "agreed cells only; “unclear” left out"
+    without = variable_prevalence(THREE, codes, "v", gold="anna", strata=strata)
+    result = variable_prevalence(THREE, codes, "v", gold="anna", strata=strata, gold_rule=rule)
+    assert without.gold_rule is None
+    assert result.gold_rule == rule
+    assert result.model_copy(update={"gold_rule": None}) == without
+    assert result.table() == without.table()
+    both = codebook_prevalence(THREE, codes, gold="anna", strata=strata, gold_rule=rule)
+    assert both.variables == (result,)
+
+
+def test_the_gold_rule_survives_saving_and_loading() -> None:
+    codes, _ = invented(14)
+    rule = "agreed cells only"
+    result = variable_prevalence(THREE, codes, "v", gold="anna", gold_rule=rule)
+    assert VariablePrevalence.model_validate_json(result.model_dump_json()) == result
+    assert VariablePrevalence.model_validate(result.model_dump()).gold_rule == rule
+    whole = codebook_prevalence(THREE, codes, gold="anna", gold_rule=rule)
+    loaded = CodebookPrevalence.model_validate_json(whole.model_dump_json())
+    assert loaded == whole and loaded.variable("v").gold_rule == rule
+    # A result saved before the field existed still loads.
+    saved = result.model_dump()
+    del saved["gold_rule"]
+    assert VariablePrevalence.model_validate(saved).gold_rule is None
+
+
 # Arguments that are not as described ------------------------------------------------------------
 
 
@@ -735,6 +766,16 @@ def test_the_result_records_what_the_methods_section_needs() -> None:
             'The unit "7" is given two strata, "a" and "b".',
         ),
         ({"gold": "anna", "strata": {}}, ValueError, "strata is empty."),
+        ({"gold": "anna", "gold_rule": ""}, ValueError, "gold_rule is empty."),
+        ({"gold": "anna", "gold_rule": " \t"}, ValueError, "gold_rule is empty."),
+        ({"gold": "anna", "gold_rule": "agreed\ncells"}, ValueError, "gold_rule has a line break."),
+        ({"gold": "anna", "gold_rule": "agreed cells\n"}, ValueError, "Write it on one line."),
+        ({"gold": "anna", "gold_rule": "agreed\r\ncells"}, ValueError, "Write it on one line."),
+        (
+            {"gold": "anna", "gold_rule": ["agreed"]},
+            TypeError,
+            "gold_rule should be text that says how the gold values were settled",
+        ),
     ],
 )
 def test_arguments_that_are_not_as_described_are_explained(
