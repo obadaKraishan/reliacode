@@ -491,6 +491,11 @@ def failures(reasons: Mapping[str, int]) -> Line:
     )
 
 
+def called_for(ledger: LedgerSummary) -> set[str]:
+    """The variables that a ledger's calls asked for. One call can ask for several."""
+    return {name for key in ledger.by_variable for name in key.split("+")}
+
+
 # Results in groups -----------------------------------------------------------------------------
 
 
@@ -597,7 +602,7 @@ class Records:
         """The variables that a model coded, by the run, the ledger and the prevalence results."""
         names = set(self.coding.variables) if self.coding is not None else set()
         if self.ledger is not None:
-            names |= {each for key in self.ledger.by_variable for each in key.split("+")}
+            names |= called_for(self.ledger)
         for group in self.estimates:
             names |= {result.variable for result in group.results if result.population_units}
         return self.names.in_order(names)

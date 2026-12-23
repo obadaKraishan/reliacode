@@ -633,7 +633,11 @@ def test_a_ledger_of_failed_calls_has_no_answers_whose_model_could_be_named() ->
 
 def test_a_ledger_for_some_of_the_variables() -> None:
     lines = [line.model_copy(update={"variable": SEVERITY}) for line in study().entries]
-    assert "(UTC), for 1 of the 2 variables of the codebook" in text_of(ledger=summarize(lines))
+    ledger = summarize(lines)
+    assert "(UTC), for 1 of the 2 variables of the codebook" in text_of(ledger=ledger)
+    # Estimates for the other variable do not make it one that these calls asked for.
+    both = text_of(ledger=ledger, prevalence=study().prevalence)
+    assert "(UTC), for 1 of the 2 variables of the codebook" in both
 
 
 def test_an_empty_ledger() -> None:
@@ -1242,6 +1246,17 @@ def test_an_input_of_the_wrong_type(inputs: dict[str, object], message: str) -> 
     given = {"run": study().run} | inputs if "units" in inputs else inputs
     with pytest.raises(TypeError, match=re.escape(message)):
         methods_text(CODEBOOK, **given)
+
+
+@pytest.mark.parametrize("name", ["reliability", "prevalence"])
+@pytest.mark.parametrize("nothing", [[], ()])
+def test_an_empty_list_of_results_is_refused(name: str, nothing: object) -> None:
+    message = (
+        f"{name} is an empty list. Give a result of reliacode.variable_{name}() or "
+        f"reliacode.codebook_{name}(), or leave it out."
+    )
+    with pytest.raises(ValueError, match=re.escape(message)):
+        methods_text(CODEBOOK, run=study().run, **{name: nothing})
 
 
 @pytest.mark.parametrize("units", ["", "  "])

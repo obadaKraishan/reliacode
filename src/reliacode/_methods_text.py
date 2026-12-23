@@ -34,6 +34,7 @@ from reliacode._methods_facts import (
     as_json,
     asked_for,
     bootstrap,
+    called_for,
     coefficient,
     comparisons,
     day,
@@ -377,7 +378,8 @@ def _calls(records: Records, ledger: LedgerSummary, tables: Tables) -> Line:
     if len(ledger.by_model) <= MOST_VARIABLES:
         models = listed(_called(name, ledger) for name in ledger.by_model)
     when = f" {days(ledger.first_at, ledger.last_at)} (UTC), for "
-    return ("The calls went to ", *models, when, *_of_the_codebook(names, records.coded), ".")
+    asked = _of_the_codebook(names, names.in_order(called_for(ledger)))
+    return ("The calls went to ", *models, when, *asked, ".")
 
 
 def _called(name: str, ledger: LedgerSummary) -> Line:

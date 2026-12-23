@@ -112,8 +112,9 @@ def methods_text(
 
     Raises:
         TypeError: an argument is not as described.
-        ValueError: nothing was given to write from, or a record does not belong with the others:
-            it was made with another codebook, or the ledger also holds the calls of another run.
+        ValueError: nothing was given to write from, a list of results is empty, or a record does
+            not belong with the others: it was made with another codebook, or the ledger also holds
+            the calls of another run.
     """
     from reliacode import __version__  # here, because the package imports this module
 
@@ -217,7 +218,7 @@ def _check_run(codebook: Codebook, run: object) -> None:
 
 def _agreement_results(codebook: Codebook, given: object) -> list[VariableReliability]:
     found: list[VariableReliability] = []
-    for each in _listed(given):
+    for each in _listed("reliability", given):
         if isinstance(each, CodebookReliability):
             results = each.variables
         elif isinstance(each, VariableReliability):
@@ -235,7 +236,7 @@ def _agreement_results(codebook: Codebook, given: object) -> list[VariableReliab
 
 def _prevalence_results(codebook: Codebook, given: object) -> list[VariablePrevalence]:
     found: list[VariablePrevalence] = []
-    for each in _listed(given):
+    for each in _listed("prevalence", given):
         if isinstance(each, CodebookPrevalence):
             results = each.variables
         elif isinstance(each, VariablePrevalence):
@@ -257,11 +258,19 @@ def _prevalence_results(codebook: Codebook, given: object) -> list[VariablePreva
     return found
 
 
-def _listed(given: object) -> list[object]:
-    """One result, or a list of them, as a list."""
+def _listed(name: str, given: object) -> list[object]:
+    """One result, or a list of them, as a list. An empty list is refused: whoever gave it had
+    results in mind, and the text would say that there are none."""
     if given is None:
         return []
-    return list(given) if isinstance(given, (list, tuple)) else [given]
+    if not isinstance(given, (list, tuple)):
+        return [given]
+    if not given:
+        raise ValueError(
+            f"{name} is an empty list. Give a result of reliacode.variable_{name}() or "
+            f"reliacode.codebook_{name}(), or leave it out."
+        )
+    return list(given)
 
 
 def _not_a_result(name: str, wrong: object, given: object) -> TypeError:
