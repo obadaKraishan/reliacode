@@ -278,6 +278,14 @@ def written(
     return made
 
 
+def golden() -> MethodsText:
+    """The study's text and supplement, as one fixed version of reliacode writes them: what
+    tests/fixtures/methods/ holds."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(reliacode, "__version__", "0.1.0")
+        return written(**study().inputs)
+
+
 def small(
     answers: list[str], codebook: Codebook = CODEBOOK, backend: object = None, **settings: object
 ) -> CodingRun:
@@ -297,9 +305,16 @@ def many_variables(count: int) -> Codebook:
     return parse_codebook("\n".join(lines))
 
 
-def batch_run(folder: Path, answer_to: object, **settings: object) -> BatchRun:
-    """A run of the news codebook through a mock of the Message Batches API."""
-    api, clock = FakeBatchAPI(answer_to), FakeClock()
+def batch_run(
+    folder: Path,
+    answer_to: object,
+    texts: Mapping[str, str] | None = None,
+    prefix: str = "msgbatch_test",
+    **settings: object,
+) -> BatchRun:
+    """A run of the news codebook through a mock of the Message Batches API. ``prefix`` starts the
+    batches' ids."""
+    api, clock = FakeBatchAPI(answer_to, prefix=prefix), FakeClock()
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("RELIACODE_TEST_ANTHROPIC_KEY", "not-a-real-key")
         backend = AnthropicBackend(
@@ -311,7 +326,7 @@ def batch_run(folder: Path, answer_to: object, **settings: object) -> BatchRun:
         )
         return code_in_batches(
             NEWS,
-            {"n1": "One.", "n2": "Two."},
+            texts or {"n1": "One.", "n2": "Two."},
             backend=backend,
             state=folder / "state.json",
             report=lambda _: None,

@@ -1,0 +1,295 @@
+% This supplement needs \usepackage{longtable} and \usepackage{booktabs}.
+\section*{Methods supplement}
+
+\subsection*{Codebook, model and settings}
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.32\linewidth-2\tabcolsep\relax}p{\dimexpr 0.68\linewidth-2\tabcolsep\relax}}
+\multicolumn{2}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S1.} Codebook, model and settings} \tabularnewline
+\toprule
+\raggedright{}Item & \raggedright{}Value \tabularnewline
+\midrule
+\endhead
+\raggedright{}Codebook & \raggedright{}``Incivility in reader comments (example)'' (\texttt{incivility}) \tabularnewline
+\raggedright{}Version of the codebook & \raggedright{}0.1 \tabularnewline
+\raggedright{}Hash of the codebook & \raggedright{}\texttt{sha256:\allowbreak{}0a56109f\allowbreak{}1da29f02\allowbreak{}42fae1ed\allowbreak{}f057785d\allowbreak{}e91e1f0d\allowbreak{}2474227e\allowbreak{}977764aa\allowbreak{}a2b234dd} \tabularnewline
+\raggedright{}Variables coded & \raggedright{}2 of 2: ``Main form of incivility'' (\texttt{incivility\_\allowbreak{}form}) and ``Severity'' (\texttt{severity}) \tabularnewline
+\raggedright{}Units & \raggedright{}2,000 comments \tabularnewline
+\raggedright{}Requests & \raggedright{}one for all the variables of a unit (recipe \texttt{per\_unit}) \tabularnewline
+\raggedright{}Rules across variables & \raggedright{}none \tabularnewline
+\raggedright{}Hash of the prompt & \raggedright{}\texttt{sha256:\allowbreak{}800190f9\allowbreak{}1c21642b\allowbreak{}3239b272\allowbreak{}c92d3e04\allowbreak{}d79ecf35\allowbreak{}61db9003\allowbreak{}482a435f\allowbreak{}7460a58d} \tabularnewline
+\raggedright{}First answer & \raggedright{}2 December 2026, 09:00:00 UTC \tabularnewline
+\raggedright{}Last answer & \raggedright{}4 December 2026, 03:17:30 UTC \tabularnewline
+\raggedright{}Answers & \raggedright{}2,031 (2,000 to first asks, 31 to later asks) \tabularnewline
+\raggedright{}Model asked for & \raggedright{}\texttt{example-\allowbreak{}model} \tabularnewline
+\raggedright{}Model named by the server & \raggedright{}\texttt{example-\allowbreak{}model-\allowbreak{}2026-\allowbreak{}10} (2,031 answers) \tabularnewline
+\raggedright{}Server & \raggedright{}https://api.example.org/v1/chat/completions \tabularnewline
+\raggedright{}Temperature & \raggedright{}0 \tabularnewline
+\raggedright{}Seed & \raggedright{}7 \tabularnewline
+\raggedright{}Limit on output tokens & \raggedright{}200 \tabularnewline
+\raggedright{}JSON Schema for the answer & \raggedright{}sent; it allows only the codes of the codebook \tabularnewline
+\raggedright{}Effort & \raggedright{}not sent \tabularnewline
+\raggedright{}Thinking setting & \raggedright{}not sent \tabularnewline
+\raggedright{}Prompt cache & \raggedright{}not sent \tabularnewline
+\raggedright{}Extra request fields & \raggedright{}not sent \tabularnewline
+\raggedright{}API version & \raggedright{}not sent \tabularnewline
+\raggedright{}Computed with reliacode & \raggedright{}0.1.0 \tabularnewline
+\raggedright{}Supplement written with reliacode & \raggedright{}0.1.0 \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+\subsection*{Missing codes}
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.60\linewidth-2\tabcolsep\relax}p{\dimexpr 0.20\linewidth-2\tabcolsep\relax}p{\dimexpr 0.20\linewidth-2\tabcolsep\relax}}
+\multicolumn{3}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S2.} Results for each variable, and how many of them have no usable code} \tabularnewline
+\toprule
+\raggedright{}Variable & \raggedleft{}Results & \raggedleft{}Missing codes \tabularnewline
+\midrule
+\endhead
+\raggedright{}``Main form of incivility'' (\texttt{incivility\_\allowbreak{}form}) & \raggedleft{}2,000 & \raggedleft{}0 \tabularnewline
+\raggedright{}``Severity'' (\texttt{severity}) & \raggedleft{}2,000 & \raggedleft{}3 \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+\subsection*{Agreement between coders}
+
+Alpha is Krippendorff's alpha (Hayes \& Krippendorff, 2007; Krippendorff, 2011). Kappa is Cohen's kappa (Cohen, 1960), which compares two coders. The share of a code is taken over the comments that the coder and at least one other of the coders compared have coded.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.24\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}p{\dimexpr 0.10\linewidth-2\tabcolsep\relax}p{\dimexpr 0.14\linewidth-2\tabcolsep\relax}p{\dimexpr 0.20\linewidth-2\tabcolsep\relax}p{\dimexpr 0.20\linewidth-2\tabcolsep\relax}}
+\multicolumn{6}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S3.} Agreement between anna and ben} \tabularnewline
+\toprule
+\raggedright{}Variable & \raggedright{}Level & \raggedleft{}Units & \raggedleft{}Percent agreement & \raggedright{}Alpha & \raggedright{}Kappa \tabularnewline
+\midrule
+\endhead
+\raggedright{}``Main form of incivility'' (\texttt{incivility\_\allowbreak{}form}) & \raggedright{}nominal & \raggedleft{}200 & \raggedleft{}97\% & \raggedright{}0.94 [0.90,~0.98] & \raggedright{}0.94 [0.90,~0.98] \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+The intervals in brackets are percentile bootstrap intervals over comments (95\%, 2,000 resamples, seed 20261224).
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.78\linewidth-2\tabcolsep\relax}p{\dimexpr 0.11\linewidth-2\tabcolsep\relax}p{\dimexpr 0.11\linewidth-2\tabcolsep\relax}}
+\multicolumn{3}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S4.} How often anna and ben gave each code of ``Main form of incivility''} \tabularnewline
+\toprule
+\raggedright{}Code & \raggedleft{}anna (\%) & \raggedleft{}ben (\%) \tabularnewline
+\midrule
+\endhead
+\raggedright{}``None'' (\texttt{none}) & \raggedleft{}64.0 & \raggedleft{}63.0 \tabularnewline
+\raggedright{}``Name-calling'' (\texttt{name\_calling}) & \raggedleft{}11.0 & \raggedleft{}13.0 \tabularnewline
+\raggedright{}``Aspersion'' (\texttt{aspersion}) & \raggedleft{}20.0 & \raggedleft{}19.0 \tabularnewline
+\raggedright{}``Accusation of lying'' (\texttt{lying}) & \raggedleft{}2.0 & \raggedleft{}2.0 \tabularnewline
+\raggedright{}``Vulgarity'' (\texttt{vulgarity}) & \raggedleft{}3.0 & \raggedleft{}3.0 \tabularnewline
+\raggedright{}``Pejorative for speech'' (\texttt{pejorative\_\allowbreak{}for\_\allowbreak{}speech}) & \raggedleft{}0.0 & \raggedleft{}0.0 \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.24\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}p{\dimexpr 0.10\linewidth-2\tabcolsep\relax}p{\dimexpr 0.14\linewidth-2\tabcolsep\relax}p{\dimexpr 0.20\linewidth-2\tabcolsep\relax}p{\dimexpr 0.20\linewidth-2\tabcolsep\relax}}
+\multicolumn{6}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S5.} Agreement between anna and the model} \tabularnewline
+\toprule
+\raggedright{}Variable & \raggedright{}Level & \raggedleft{}Units & \raggedleft{}Percent agreement & \raggedright{}Alpha & \raggedright{}Kappa \tabularnewline
+\midrule
+\endhead
+\raggedright{}``Main form of incivility'' (\texttt{incivility\_\allowbreak{}form}) & \raggedright{}nominal & \raggedleft{}200 & \raggedleft{}91\% & \raggedright{}0.84 [0.76,~0.91] & \raggedright{}0.84 [0.76,~0.91] \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+The intervals in brackets are percentile bootstrap intervals over comments (95\%, 2,000 resamples, seed 20261224).
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.78\linewidth-2\tabcolsep\relax}p{\dimexpr 0.11\linewidth-2\tabcolsep\relax}p{\dimexpr 0.11\linewidth-2\tabcolsep\relax}}
+\multicolumn{3}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S6.} How often anna and the model gave each code of ``Main form of incivility''} \tabularnewline
+\toprule
+\raggedright{}Code & \raggedleft{}anna (\%) & \raggedleft{}the model (\%) \tabularnewline
+\midrule
+\endhead
+\raggedright{}``None'' (\texttt{none}) & \raggedleft{}64.0 & \raggedleft{}59.0 \tabularnewline
+\raggedright{}``Name-calling'' (\texttt{name\_calling}) & \raggedleft{}11.0 & \raggedleft{}11.0 \tabularnewline
+\raggedright{}``Aspersion'' (\texttt{aspersion}) & \raggedleft{}20.0 & \raggedleft{}25.0 \tabularnewline
+\raggedright{}``Accusation of lying'' (\texttt{lying}) & \raggedleft{}2.0 & \raggedleft{}2.0 \tabularnewline
+\raggedright{}``Vulgarity'' (\texttt{vulgarity}) & \raggedleft{}3.0 & \raggedleft{}3.0 \tabularnewline
+\raggedright{}``Pejorative for speech'' (\texttt{pejorative\_\allowbreak{}for\_\allowbreak{}speech}) & \raggedleft{}0.0 & \raggedleft{}0.0 \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+\subsection*{Prevalence}
+
+PPI is prediction-powered inference (PPI++; Angelopoulos, Bates et al., 2023; Angelopoulos, Duchi \& Zrnic, 2023), which corrects the model's codes by the gold codes. Gold only is the estimate from the gold comments alone. Model only is the share in the model's codes, with the model's errors. The weight of the model's codes, $\lambda$, runs from 0 to 1. The effective number of gold units is how many gold comments alone would give an interval as narrow as that of PPI. In a stratified sample, each stratum counts by its share (Fisch et al., 2024).
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.29\linewidth-2\tabcolsep\relax}p{\dimexpr 0.18\linewidth-2\tabcolsep\relax}p{\dimexpr 0.18\linewidth-2\tabcolsep\relax}p{\dimexpr 0.11\linewidth-2\tabcolsep\relax}p{\dimexpr 0.11\linewidth-2\tabcolsep\relax}p{\dimexpr 0.13\linewidth-2\tabcolsep\relax}}
+\multicolumn{6}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S7.} Estimated share of each code of ``Main form of incivility''} \tabularnewline
+\toprule
+\raggedright{}Code & \raggedright{}PPI (\%) & \raggedright{}Gold only (\%) & \raggedleft{}Model only (\%) & \raggedleft{}$\lambda$ & \raggedleft{}Effective gold units \tabularnewline
+\midrule
+\endhead
+\raggedright{}``None'' (\texttt{none}) & \raggedright{}63.8 [59.8,~67.8] & \raggedright{}63.5 [56.8,~70.2] & \raggedleft{}59.4 & \raggedleft{}0.76 & \raggedleft{}555 \tabularnewline
+\raggedright{}``Name-calling'' (\texttt{name\_calling}) & \raggedright{}12.1 [10.5,~13.7] & \raggedright{}12.0 [7.6,~16.4] & \raggedleft{}11.1 & \raggedleft{}0.90 & \raggedleft{}1,492 \tabularnewline
+\raggedright{}``Aspersion'' (\texttt{aspersion}) & \raggedright{}19.5 [15.8,~23.2] & \raggedright{}19.5 [14.1,~24.9] & \raggedleft{}25.0 & \raggedleft{}0.64 & \raggedleft{}432 \tabularnewline
+\raggedright{}``Accusation of lying'' (\texttt{lying}) $\dagger$ & \raggedright{}1.7 [1.1,~2.3] & \raggedright{}2.0 [0.1,~3.9] & \raggedleft{}1.7 & \raggedleft{}1.00 & \raggedleft{}2,360 \tabularnewline
+\raggedright{}``Vulgarity'' (\texttt{vulgarity}) $\dagger$ & \raggedright{}2.8 [2.1,~3.5] & \raggedright{}3.0 [0.7,~5.3] & \raggedleft{}2.8 & \raggedleft{}0.98 & \raggedleft{}2,236 \tabularnewline
+\raggedright{}``Pejorative for speech'' (\texttt{pejorative\_\allowbreak{}for\_\allowbreak{}speech}) $\dagger$ & \raggedright{}0.0 [0.0,~0.0] & \raggedright{}0.0 [0.0,~0.0] & \raggedleft{}0.0 & \raggedleft{}not defined & \raggedleft{}not defined \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+The intervals in brackets are 95\% intervals, normal (central limit theorem). The weight $\lambda$ was tuned for each code. The gold codes are those of anna and ben.
+
+$\dagger$ Few gold comments have this code or lack it, so its intervals may cover less than 95\%. The notes give the counts.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.28\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}p{\dimexpr 0.12\linewidth-2\tabcolsep\relax}}
+\multicolumn{7}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S8.} Numbers of units behind the estimates in Table~S7} \tabularnewline
+\toprule
+\raggedright{}Variable & \raggedleft{}With a model code & \raggedleft{}Without a model code & \raggedleft{}Gold & \raggedleft{}Gold, coders differ & \raggedleft{}Left out of gold, no gold code & \raggedleft{}Left out of gold, no model code \tabularnewline
+\midrule
+\endhead
+\raggedright{}``Main form of incivility'' (\texttt{incivility\_\allowbreak{}form}) & \raggedleft{}2,000 & \raggedleft{}0 & \raggedleft{}200 & \raggedleft{}6 & \raggedleft{}0 & \raggedleft{}0 \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.52\linewidth-2\tabcolsep\relax}p{\dimexpr 0.16\linewidth-2\tabcolsep\relax}p{\dimexpr 0.16\linewidth-2\tabcolsep\relax}p{\dimexpr 0.16\linewidth-2\tabcolsep\relax}}
+\multicolumn{4}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S9.} Strata behind the estimates in Table~S7} \tabularnewline
+\toprule
+\raggedright{}Stratum & \raggedleft{}With a model code & \raggedleft{}Gold & \raggedleft{}Share of the units (\%) \tabularnewline
+\midrule
+\endhead
+\raggedright{}forum & \raggedleft{}1,000 & \raggedleft{}100 & \raggedleft{}50.0 \tabularnewline
+\raggedright{}news & \raggedleft{}1,000 & \raggedleft{}100 & \raggedleft{}50.0 \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+\subsection*{Calls, tokens and cost}
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{\dimexpr 0.80\linewidth-2\tabcolsep\relax}p{\dimexpr 0.20\linewidth-2\tabcolsep\relax}}
+\multicolumn{2}{p{\dimexpr \linewidth-2\tabcolsep\relax}}{\raggedright{}\textbf{Table~S10.} Calls, tokens and cost} \tabularnewline
+\toprule
+\raggedright{}Item & \raggedleft{}\texttt{example-\allowbreak{}model} \tabularnewline
+\midrule
+\endhead
+\raggedright{}Calls & \raggedleft{}2,033 \tabularnewline
+\raggedright{}Answer used & \raggedleft{}1,997 \tabularnewline
+\raggedright{}Answer not usable, asked again & \raggedleft{}31 \tabularnewline
+\raggedright{}Last answer not usable & \raggedleft{}3 \tabularnewline
+\raggedright{}No answer (failed calls) & \raggedleft{}2 \tabularnewline
+\raggedright{}Input tokens & \raggedleft{}1,903,211 \tabularnewline
+\raggedright{}Output tokens & \raggedleft{}41,022 \tabularnewline
+\raggedright{}Calls without token counts & \raggedleft{}2 \tabularnewline
+\raggedright{}Cost (USD) & \raggedleft{}1.01 \tabularnewline
+\raggedright{}Calls without a cost & \raggedleft{}2 \tabularnewline
+\bottomrule
+\end{longtable}
+\addtocounter{table}{-1}}
+
+The tokens and the cost are summed over the calls that have them. The prices were read on 19 November 2026.
+
+\subsection*{Notes}
+
+These are the notes that reliacode keeps with its figures, word for word. The pages they name are in its documentation.
+
+\subsubsection*{Table S7: prevalence}
+
+\begin{itemize}
+\item ``Main form of incivility'' (\texttt{incivility\_form}): The model-only figure is the share of the units with a model code that the model gave each code. It has no interval, and it carries the model's errors, which the PPI figure corrects. The gold coders gave different codes to 6 units. Each counts as the share of the coders who gave each code.
+\item ``Accusation of lying'' (\texttt{lying}): The tuned weight was 1.07, above 1, so it is set to 1 (plain PPI). Only 4 of the 200 gold units have \symbol{34}lying\symbol{34} (fewer than 10), so the normal interval may be poor. The strata \symbol{34}forum\symbol{34} (50\% of the population; 0 of 100 gold units) and \symbol{34}news\symbol{34} (50\% of the population; 4 of 100 gold units) each hold a large share of the population, but few of their gold units have \symbol{34}lying\symbol{34} (fewer than 5 in each), so the interval may cover less than its nominal 95\%. See \symbol{34}How well the interval covers\symbol{34} in docs/prevalence.md.
+\item ``Vulgarity'' (\texttt{vulgarity}): Only 6 of the 200 gold units have \symbol{34}vulgarity\symbol{34} (fewer than 10), so the normal interval may be poor. The stratum \symbol{34}news\symbol{34} holds 50\% of the population, but only 0 of its 100 gold units have \symbol{34}vulgarity\symbol{34} (fewer than 5), so the interval may cover less than its nominal 95\%. See \symbol{34}How well the interval covers\symbol{34} in docs/prevalence.md.
+\item ``Pejorative for speech'' (\texttt{pejorative\_for\_speech}): No tuned weight: the model gave \symbol{34}pejorative\_for\_speech\symbol{34} to every unit or to none within each stratum, so its codes say nothing about which units have it. The PPI figure is the classical one. Only 0 of the 200 gold units have \symbol{34}pejorative\_for\_speech\symbol{34} (fewer than 10), so the normal interval may be poor. The strata \symbol{34}forum\symbol{34} (50\% of the population; 0 of 100 gold units) and \symbol{34}news\symbol{34} (50\% of the population; 0 of 100 gold units) each hold a large share of the population, but few of their gold units have \symbol{34}pejorative\_for\_speech\symbol{34} (fewer than 5 in each), so the interval may cover less than its nominal 95\%. See \symbol{34}How well the interval covers\symbol{34} in docs/prevalence.md. The PPI interval has no width: its variance is 0, so it understates the uncertainty. The classical interval has no width: its variance is 0, so it understates the uncertainty. No effective number of gold units: the PPI variance is 0.
+\end{itemize}
+
+\subsection*{Prompts}
+
+In these messages, \texttt{\{text\}} stands for the text to code, \texttt{\{problems\}} for what was wrong with the answer and \texttt{\{names\}} for the names of the variables.
+
+\subsubsection*{System message}
+
+{\ttfamily\small\raggedright
+You are a careful coder in a quantitative content analysis. Code every variable below for the text you are given, following the codebook below exactly.\par
+\mbox{}\par
+Codebook: Incivility in reader comments (example), version 0.1\par
+About this codebook: The main form of incivility in a reader comment, and how severe the comment is. Adapted from Coe, Kenski and Rains (2014) to show the reliacode codebook format, including an ordinal variable; not a validated instrument.\par
+Unit of analysis: One reader comment posted below a news article.\par
+Language of the texts: en\par
+General instructions: Code the comment as written, without guessing at sarcasm that the text does not signal. Disagreement, however strong, is not incivility on its own.\par
+\mbox{}\par
+Variable: incivility\_form (Main form of incivility)\par
+Definition: The most prominent form of uncivil language in the comment.\par
+Decision rules:\par
+- If the comment uses more than one form, code the one that takes up most of the comment.\par
+- If two forms are equally prominent, code the one that appears first.\par
+- Quoting someone else's uncivil words in order to criticize them is not incivility.\par
+\mbox{}\par
+Categories (choose exactly one):\par
+- none (None): The comment contains no uncivil language.\par
+~~Example: \symbol{34}I disagree with the plan, but the author makes fair points about the costs.\symbol{34}\par
+- name\_calling (Name-calling): Insulting or belittling words aimed at a person or a group of people.\par
+~~Example: \symbol{34}Only a clown would vote for this mayor.\symbol{34}\par
+- aspersion (Aspersion): Disparaging remarks about an idea, plan, policy or action, rather than about a person.\par
+~~Example: \symbol{34}This is the dumbest budget proposal I have ever read.\symbol{34} (The insult is aimed at the proposal, not at its author.)\par
+- lying (Accusation of lying): Saying or implying that a person, idea or report is dishonest or deliberately misleading.\par
+~~Example: \symbol{34}The senator is lying again about where the money went.\symbol{34}\par
+- vulgarity (Vulgarity): Swear words or crude language.\par
+~~Example: \symbol{34}Damn, nobody saw that coming.\symbol{34}\par
+- pejorative\_for\_speech (Pejorative for speech): Disparaging remarks about the way someone speaks or writes.\par
+~~Example: \symbol{34}Stop whining and read the actual report.\symbol{34}\par
+\mbox{}\par
+Variable: severity (Severity)\par
+Definition: How strongly uncivil the comment is overall. This scale is added for illustration and is not part of Coe, Kenski and Rains (2014).\par
+The categories are ordered: a higher level means more of what is measured.\par
+Decision rules:\par
+- Judge the comment as a whole, using its most uncivil sentence.\par
+- If you are unsure between two levels, code the lower one.\par
+- Code none here if and only if incivility\_form is none.\par
+\mbox{}\par
+Categories (choose exactly one):\par
+- none (level 0, None): No uncivil language.\par
+~~Example: \symbol{34}I disagree with the plan, but the author makes fair points about the costs.\symbol{34}\par
+- mild (level 1, Mild): Incivility aimed at ideas, plans, reports or the way people speak, including saying a plan or report is dishonest, or crude language that is not aimed at anyone.\par
+~~Example: \symbol{34}This is the dumbest budget proposal I have ever read.\symbol{34}\par
+- strong (level 2, Strong): Incivility aimed at people: name-calling, saying a person is lying, or crude language directed at someone.\par
+~~Example: \symbol{34}Only a clown would vote for this mayor.\symbol{34}\par
+\mbox{}\par
+Answer with only a JSON object with one field for each variable, in this form:\par
+\{\symbol{34}incivility\_form\symbol{34}: \symbol{34}...\symbol{34}, \symbol{34}severity\symbol{34}: \symbol{34}...\symbol{34}\}\par
+The codes for incivility\_form are: none, name\_calling, aspersion, lying, vulgarity, pejorative\_for\_speech.\par
+The codes for severity are: none, mild, strong.\par
+Write nothing else.\par
+}
+
+\subsubsection*{User message}
+
+{\ttfamily\small\raggedright
+Text to code:\par
+\mbox{}\par
+\{text\}\par
+}
+
+\subsubsection*{Second ask, after an answer that could not be used}
+
+{\ttfamily\small\raggedright
+That answer cannot be used as it is:\par
+\{problems\}\par
+Answer again with only a JSON object with one field for each variable (\{names\}), each holding one of that variable's codes. Write nothing else.\par
+}
+
+\subsection*{References}
+
+\begin{itemize}
+\item Angelopoulos, A. N., Bates, S., Fannjiang, C., Jordan, M. I., \& Zrnic, T. (2023). Prediction-powered inference. \emph{Science, 382}(6671), 669-674. \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}1126/\allowbreak{}science.\allowbreak{}adi6000}
+\item Angelopoulos, A. N., Duchi, J. C., \& Zrnic, T. (2023). \emph{PPI++: Efficient prediction-powered inference} (arXiv:2311.01453). arXiv. \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}48550/\allowbreak{}arXiv.\allowbreak{}2311.\allowbreak{}01453}
+\item Cohen, J. (1960). A coefficient of agreement for nominal scales. \emph{Educational and Psychological Measurement, 20}(1), 37-46. \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}1177/\allowbreak{}001316446002000104}
+\item Fisch, A., Maynez, J., Hofer, R. A., Dhingra, B., Globerson, A., \& Cohen, W. W. (2024). Stratified prediction-powered inference for effective hybrid evaluation of language models. In \emph{Advances in Neural Information Processing Systems 37} (pp. 111489-111514). \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}52202/\allowbreak{}079017-\allowbreak{}3541}
+\item Hayes, A. F., \& Krippendorff, K. (2007). Answering the call for a standard reliability measure for coding data. \emph{Communication Methods and Measures, 1}(1), 77-89. \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}1080/\allowbreak{}19312450709336664}
+\item Krippendorff, K. (2011). \emph{Computing Krippendorff's alpha-reliability}. Annenberg School for Communication, University of Pennsylvania. \texttt{https://\allowbreak{}www.\allowbreak{}asc.\allowbreak{}upenn.\allowbreak{}edu/\allowbreak{}sites/\allowbreak{}default/\allowbreak{}files/\allowbreak{}2021-\allowbreak{}03/\allowbreak{}Computing\%\allowbreak{}20Krippendorff\%\allowbreak{}27s\%\allowbreak{}20Alpha-\allowbreak{}Reliability.\allowbreak{}pdf}
+\end{itemize}
