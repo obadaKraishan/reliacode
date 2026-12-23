@@ -4,18 +4,18 @@
 
 reliacode helps researchers use large language models as coders in quantitative content
 analysis without giving up the standards we hold human coders to. You write the codebook once, in
-YAML: variables, categories, definitions, examples and decision rules. reliacode will then run it
+YAML: variables, categories, definitions, examples and decision rules. reliacode then runs it
 against any OpenAI-compatible model, such as a local Ollama model, a vLLM server or a hosted API.
-It will measure agreement with human coders (Krippendorff's alpha and Cohen's kappa, with bootstrap
-confidence intervals), and correct prevalence estimates with prediction-powered inference. It
-will also keep a ledger of tokens and cost, and write a methods-section paragraph that reports the
+It measures agreement with human coders (Krippendorff's alpha and Cohen's kappa, with bootstrap
+confidence intervals), and corrects prevalence estimates with prediction-powered inference. It
+also keeps a ledger of tokens and cost, and writes a methods text and a supplement that report the
 model, the prompt, the codebook's content hash and the reliability, so the analysis can be audited
 and repeated.
 
 > **Status: early development.** The codebook format, the `code()` runner, the ledger, the
-> reliability module and prevalence with prediction-powered inference exist so far. The other
-> modules are planned (see below and the issue tracker). Nothing is on PyPI yet, and the API will
-> change before v0.1.0.
+> reliability module, prevalence with prediction-powered inference and the methods text exist so
+> far. The documentation site and the case studies are planned (see below and the issue tracker).
+> Nothing is on PyPI yet, and the API will change before v0.1.0.
 
 ## Codebooks
 A codebook is a YAML file. Here is a shortened version of
@@ -152,6 +152,29 @@ result.table()  # one row per variable and code: PPI, classical and model-only e
 The estimate assumes the gold units are a random sample of the units the model coded (within
 strata, when `strata=` is given). See [docs/prevalence.md](docs/prevalence.md).
 
+## Methods text
+`reliacode.methods_text()` turns the records of a study into text for a paper, in Markdown and in
+LaTeX: up to three short paragraphs for the methods section, and a supplement with the tables, the
+notes and the prompts behind them:
+
+```python
+methods = reliacode.methods_text(
+    codebook,
+    run=run,
+    ledger=ledger.summary(),
+    reliability=reliacode.codebook_reliability(codebook, codes, seed=20261124),
+    prevalence=reliacode.codebook_prevalence(codebook, codes, gold=["anna", "ben"]),
+    units="comments",
+)
+methods.save("methods.md", "supplement.md")  # or "methods.tex" and "supplement.tex"
+methods.still_to_write  # what no record holds, such as how the coders were trained
+```
+
+It computes nothing: every figure is a record's own figure, rounded for print, and what is missing
+is said. The ids of the units, the coded texts and the model's answers stay out of both, but the
+names of the coders and the words of the codebook are printed, so read both before you publish
+them. See [docs/methods.md](docs/methods.md).
+
 ## Planned modules (v0.1)
 | Module | What it does | Status |
 |---|---|---|
@@ -162,7 +185,7 @@ strata, when `strata=` is given). See [docs/prevalence.md](docs/prevalence.md).
 | One call per unit | All of a text's variables in one call, with rules across variables checked in the answer | done ([#22](https://github.com/obadaKraishan/reliacode/issues/22)) |
 | Anthropic's own API | Prompt caching and Message Batches, with cache and batch prices in the ledger and a resume that never pays twice | done ([#24](https://github.com/obadaKraishan/reliacode/issues/24)) |
 | PPI | Prediction-powered inference for prevalence estimates | done ([#4](https://github.com/obadaKraishan/reliacode/issues/4)) |
-| Methods exporter | A Markdown and LaTeX methods paragraph | planned ([#5](https://github.com/obadaKraishan/reliacode/issues/5)) |
+| Methods exporter | A methods text and its supplement in Markdown and LaTeX, written from the records | done ([#5](https://github.com/obadaKraishan/reliacode/issues/5)) |
 
 A documentation site ([#6](https://github.com/obadaKraishan/reliacode/issues/6)) and two case studies on public human-coded data ([#7](https://github.com/obadaKraishan/reliacode/issues/7), [#8](https://github.com/obadaKraishan/reliacode/issues/8)) are planned for v0.1 as well. The [v0.1.0 milestone](https://github.com/obadaKraishan/reliacode/milestone/1) tracks the schedule.
 

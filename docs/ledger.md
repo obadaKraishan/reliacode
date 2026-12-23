@@ -324,3 +324,6 @@ the cost with its currency and the date the prices were read. Also say how many 
 be counted. For example (with invented numbers): "Coding the 1,200 posts took 2,431 calls to
 example-hosted-model-2026-10 (31 second asks, 2 failed calls), with 1.9 million input and 41,000
 output tokens; at the prices read on 19 November 2026, this cost about 1.01 USD."
+
+`reliacode.methods_text()` writes such sentences from the ledger's summary, with a table of the
+calls, tokens and cost of each model for the supplement: see [docs/methods.md](methods.md).

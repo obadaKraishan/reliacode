@@ -475,6 +475,9 @@ in the model's codes alone and 19.5% [14.1, 24.9] in the gold sample alone. Comp
 reliacode 0.1.0 and codebook sha256:0a56109f...". The figures in this sentence come from the
 invented example above.
 
+`reliacode.methods_text()` writes such sentences from the results, with a table of every estimate
+for the supplement: see [docs/methods.md](methods.md).
+
 ## References
 
 - Angelopoulos, A. N., Bates, S., Fannjiang, C., Jordan, M. I., & Zrnic, T. (2023).
