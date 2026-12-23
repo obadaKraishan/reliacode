@@ -199,9 +199,8 @@ These are printed as they are, so read them first:
   quote a real comment. `methods_text(..., prompts=False)` leaves the prompts out, and the
   supplement then says so.
 - **The gold rule and the extra request fields** (`gold_rule=` and `extra_body=`), word for word.
-- **The address of a hosted service.** Its path can hold the name of an account. A private server
-  with a name that looks public cannot be told from a hosted service, so its address is printed
-  too.
+- **The address of a hosted service.** It can hold the name of an account. A private server with a
+  name that looks public cannot be told from a hosted service, so its address is printed too.
 
 ## The LaTeX files
 
