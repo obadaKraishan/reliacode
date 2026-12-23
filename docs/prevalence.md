@@ -246,6 +246,10 @@ Each category's result (`result.category("aspersion")`) holds:
 - **`gold_with_code`** and **`gold_without_code`**: how many gold units have the code and how many
   lack it. A unit the coders split on counts as the share of them who gave it.
 - **`notes`**: a list of warnings for this code.
+- **`few_gold`**: what two of the notes say, for code that reads the result. It holds `"sample"` when
+  fewer than 10 gold units have the code, or fewer than 10 lack it, and `"stratum"` when fewer than 5
+  do in a large stratum (see "How well the interval covers" below). It is empty when neither holds,
+  and `None` in a result saved before reliacode recorded it.
 
 The variable's result counts what the figures rest on:
 
@@ -470,6 +474,9 @@ Angelopoulos, Duchi & Zrnic, 2023), stratified by site, with the two coders' cod
 in the model's codes alone and 19.5% [14.1, 24.9] in the gold sample alone. Computed with
 reliacode 0.1.0 and codebook sha256:0a56109f...". The figures in this sentence come from the
 invented example above.
+
+`reliacode.methods_text()` writes such sentences from the results, with a table of every estimate
+for the supplement: see [docs/methods.md](methods.md).
 
 ## References
 

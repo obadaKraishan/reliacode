@@ -251,6 +251,9 @@ Agreement on the form of incivility was Krippendorff's alpha = 0.81 (nominal; 95
 computed with reliacode 0.1.0 and codebook sha256:0a56109f...". The figures in this sentence are
 invented.
 
+`reliacode.methods_text()` writes such sentences from the results, with a table of every figure for
+the supplement: see [docs/methods.md](methods.md).
+
 ## References
 
 - Bland, M. (2015). *An introduction to medical statistics* (4th ed.). Oxford University Press.

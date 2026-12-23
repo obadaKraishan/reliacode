@@ -34,6 +34,7 @@ from reliacode.ledger import (
     read_ledger,
     summarize,
 )
+from reliacode.methods import MethodsText, methods_text
 from reliacode.prevalence import (
     CodebookPrevalence,
     VariablePrevalence,
@@ -79,6 +80,7 @@ __all__ = [
     "LedgerEntry",
     "LedgerError",
     "LedgerSummary",
+    "MethodsText",
     "ModelPrice",
     "OpenAICompatibleBackend",
     "PriceTable",
@@ -95,6 +97,7 @@ __all__ = [
     "codebook_prevalence",
     "codebook_reliability",
     "load_codebook",
+    "methods_text",
     "parse_codebook",
     "read_codes",
     "read_ledger",

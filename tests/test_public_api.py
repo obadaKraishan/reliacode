@@ -510,6 +510,7 @@ def test_the_prevalence_records_keep_their_fields() -> None:
         "gold_with_code",
         "gold_without_code",
         "notes",
+        "few_gold",
     ]
     assert list(Stratum.model_fields) == ["name", "population_units", "gold_units", "share"]
     assert list(reliacode.VariablePrevalence.model_fields) == [
@@ -563,3 +564,37 @@ def test_the_prevalence_records_are_frozen_and_refuse_unknown_fields() -> None:
     ):
         assert record.model_config["frozen"] is True
         assert record.model_config["extra"] == "forbid"
+
+
+# The methods API ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["MethodsText", "methods_text"])
+def test_every_methods_name_is_exported(name: str) -> None:
+    assert name in reliacode.__all__
+    assert hasattr(reliacode, name)
+
+
+def test_methods_text_keeps_its_parameters_and_its_record() -> None:
+    assert parameters(reliacode.methods_text) == [
+        ("codebook", "POSITIONAL_OR_KEYWORD", EMPTY),
+        ("run", "KEYWORD_ONLY", None),
+        ("ledger", "KEYWORD_ONLY", None),
+        ("reliability", "KEYWORD_ONLY", None),
+        ("prevalence", "KEYWORD_ONLY", None),
+        ("units", "KEYWORD_ONLY", "units"),
+        ("prompts", "KEYWORD_ONLY", True),
+    ]
+    assert list(reliacode.MethodsText.model_fields) == [
+        "text_markdown",
+        "text_latex",
+        "supplement_markdown",
+        "supplement_latex",
+        "still_to_write",
+    ]
+    assert parameters(reliacode.MethodsText.save)[1:] == [
+        ("text", "POSITIONAL_OR_KEYWORD", EMPTY),
+        ("supplement", "POSITIONAL_OR_KEYWORD", None),
+    ]
+    assert reliacode.MethodsText.model_config["frozen"] is True
+    assert reliacode.MethodsText.model_config["extra"] == "forbid"

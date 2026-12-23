@@ -3,6 +3,7 @@ answers and ledger lines to build records from."""
 
 import json
 import textwrap
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -236,6 +237,16 @@ def one_variable(codes: list[str], *, ordinal: bool = False, name: str = "v") ->
         if ordinal:
             lines.append(f"        level: {level}")
     return "\n".join(lines) + "\n"
+
+
+def few_gold_in_notes(notes: Sequence[str]) -> tuple[str, ...]:
+    """Where a category's notes say that few gold units have its code or lack it: what its
+    ``few_gold`` should hold."""
+    places = {
+        "sample": "so the normal interval may be poor.",
+        "stratum": "so the interval may cover less than its nominal ",
+    }
+    return tuple(name for name, words in places.items() if any(words in note for note in notes))
 
 
 class FakeBatchAPI:

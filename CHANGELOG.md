@@ -226,6 +226,34 @@ All notable changes to this project are recorded here. The format follows
     interval changes.
   - `gold_rule=` takes a line of text on how the gold values were settled, such as "agreed units
     only", and `VariablePrevalence.gold_rule` keeps it with the result (`None` by default).
+  - `CategoryPrevalence.few_gold` records what the two notes on few gold units say, for code that
+    reads the result: `"sample"`, `"stratum"`, both or neither. A result saved without it reads
+    back as `None`. No estimate, interval or note changes.
+- Methods text, with no new dependency:
+  - `reliacode.methods_text(codebook, run=..., ledger=..., reliability=..., prevalence=...)` turns
+    a study's records into up to three short paragraphs for a methods section and a supplement,
+    both in Markdown and in LaTeX, with the same words. Every record is optional, but at least one
+    is needed.
+  - It computes nothing: every figure is a record's own figure, rounded for print by rules that
+    never claim a bound that was not reached ("above 0.99", not 1.00). It claims nothing that no
+    record holds, and it says what is missing, such as a cost without prices, a variable without
+    agreement figures or a run that was not given.
+  - The text names the codes whose prevalence intervals may cover less than their nominal level.
+  - The supplement holds every setting, the whole hashes, the missing codes, kappa, each coder's
+    shares of each code, each estimate beside the gold-only and model-only figures, the strata, the
+    calls and cost of each model, every note and reason in full, the prompts and the references of
+    the methods used.
+  - The ids of units, requests and batches, the coded texts, the answers, the reasons for missing
+    codes, paths and local addresses stay out of both. The names of coders and strata, the
+    codebook's words, `gold_rule` and `extra_body` are printed as they are, and `prompts=False`
+    leaves the prompts out.
+  - A record made with another codebook is refused, and so is a ledger that also holds another
+    run's calls. The message shows how to summarize only the right lines.
+  - `reliacode.MethodsText` holds both texts in both formats, and `still_to_write` lists what only
+    the author can say. `save()` writes them to `.md` or `.tex` files.
+  - `docs/methods.md`: an example, what each record adds, how figures are rounded, what to read
+    before publishing, a minimal LaTeX document, and tables of what the text covers of the GUIDE-LLM
+    checklist (Feuerriegel et al., 2026) and of Lombard, Snyder-Duch and Bracken (2002).
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,
