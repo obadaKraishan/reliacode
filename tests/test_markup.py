@@ -1,0 +1,319 @@
+"""The two writers behind a methods text: what each escapes, and the same words from both."""
+
+import re
+
+import pytest
+
+from markup_tools import SPECIAL, markdown_cells, same_words, words_of_latex, words_of_markdown
+from reliacode._markup import (
+    DAGGER,
+    LAMBDA,
+    MINUS,
+    TIE,
+    Block,
+    Bullets,
+    Code,
+    Column,
+    Given,
+    Heading,
+    Line,
+    Link,
+    Listing,
+    Paragraph,
+    Piece,
+    Quoted,
+    Table,
+    Title,
+    joined,
+    latex,
+    line,
+    markdown,
+)
+
+
+def both(*blocks: Block) -> tuple[str, str]:
+    """The blocks in Markdown and in LaTeX, once both are found to say the same words."""
+    written = markdown(blocks), latex(blocks)
+    same_words(*written)
+    return written
+
+
+def paragraph(*pieces: Piece) -> tuple[str, str]:
+    in_markdown, in_latex = both(Paragraph(pieces))
+    return in_markdown.removesuffix("\n"), in_latex.removesuffix("\n")
+
+
+def table(*rows: tuple[Line, ...]) -> Table:
+    share = 1 / len(rows[0])
+    columns = tuple(Column((f"Column {n}",), share) for n in range(1, len(rows[0]) + 1))
+    return Table("Table S1", ("Title",), columns, rows)
+
+
+@pytest.mark.parametrize(
+    ("sign", "in_markdown", "in_latex"),
+    [
+        ("\\", "\\\\", r"\textbackslash{}"),
+        ("{", "{", r"\{"),
+        ("}", "}", r"\}"),
+        ("$", r"\$", r"\$"),
+        ("&", r"\&", r"\&"),
+        ("#", r"\#", r"\#"),
+        ("%", "%", r"\%"),
+        ("_", r"\_", r"\_"),
+        ("^", r"\^", r"\textasciicircum{}"),
+        ("~", r"\~", r"\textasciitilde{}"),
+        ("<", r"\<", r"\textless{}"),
+        (">", r"\>", r"\textgreater{}"),
+        ("|", r"\|", r"\textbar{}"),
+        ("`", r"\`", r"\textasciigrave{}"),
+        ('"', '"', r"\symbol{34}"),
+        ("*", r"\*", "*"),
+        ("[", r"\[", "["),
+        ("]", r"\]", "]"),
+        ("@", r"\@", "@"),
+        ("--", "--", "-{}-"),
+        ("---", "---", "-{}-{}-"),
+        ("''", "''", "'{}'"),
+        (",,", ",,", ",{},"),
+    ],
+)
+def test_each_special_sign_is_escaped(sign: str, in_markdown: str, in_latex: str) -> None:
+    assert paragraph("a ", Given(f"x{sign}y"), " b") == (
+        f"a x{in_markdown}y b",
+        f"a x{in_latex}y b",
+    )
+    assert paragraph("a ", Quoted(f"x{sign}y")) == (f'a "x{in_markdown}y"', f"a ``x{in_latex}y''")
+
+
+def test_a_text_made_of_every_special_sign_reads_the_same_everywhere() -> None:
+    seen = " ".join(SPECIAL.split())
+    for piece in (Given(SPECIAL), Quoted(SPECIAL), Code(SPECIAL)):
+        for block in (
+            Paragraph((piece,)),
+            Heading((piece,), 1),
+            Bullets(((piece,), ("And ", piece))),
+            table((("one",), (piece,)), ((piece,), ())),
+        ):
+            assert seen in " ".join(same_words(markdown([block]), latex([block])))
+    assert " ".join(same_words(markdown([Listing(SPECIAL)]), latex([Listing(SPECIAL)]))) == seen
+
+
+def test_quotation_marks_in_latex_are_not_joined_by_an_apostrophe() -> None:
+    assert paragraph(Quoted("the voters'")) == ('"the voters\'"', "``the voters'{}''")
+    assert paragraph(Quoted("'tis")) == ('"\'tis"', "``'tis''")
+
+
+def test_a_line_break_or_a_control_character_becomes_a_space() -> None:
+    for text in (
+        "two\nlines",
+        "two \r\n\t lines",
+        "two\u2028lines",
+        "two\x07lines",
+        "\ntwo lines ",
+    ):
+        for piece, shown in ((Given(text), "two lines"), (Quoted(text), '"two lines"')):
+            assert paragraph("a ", piece)[0] == f"a {shown}"
+        assert paragraph("a ", Code(text))[0] == "a `two lines`"
+
+
+def test_other_scripts_pass_unchanged() -> None:
+    for text in ("سخرية", "皮肉　と", "Attaque\u00a0: é ß ł", "Ирония", "λ †"):
+        assert paragraph("a ", Given(text)) == (f"a {text}", f"a {text}")
+
+
+def test_a_text_that_looks_like_a_list_does_not_start_one() -> None:
+    for text, shown in (
+        ("1. first", r"1\. first"),
+        ("12) twelfth", r"12\) twelfth"),
+        ("- item", r"\- item"),
+        ("+", r"\+"),
+        ("---", r"\---"),
+        ("-1.5 points", "-1.5 points"),
+        ("3.5 points", "3.5 points"),
+    ):
+        assert paragraph(Given(text))[0] == shown
+        assert both(Bullets(((Given(text),),)))[0] == f"- {shown}\n"
+
+
+def test_a_web_address_in_a_text_stays_whole() -> None:
+    """GitHub makes a bare address a link and would show the backslashes inside it."""
+    in_markdown, in_latex = paragraph(Given("see https://osf.io/a_b?c=1&d=~2#e, or a_b."))
+    assert in_markdown == r"see <https://osf.io/a_b?c=1&d=~2#e>, or a\_b."
+    assert in_latex == r"see https://osf.io/a\_b?c=1\&d=\textasciitilde{}2\#e, or a\_b."
+    assert paragraph(Quoted("https://osf.io/ab"))[0] == '"<https://osf.io/ab>"'
+
+
+def test_code_is_fenced_by_more_backticks_than_it_holds() -> None:
+    assert paragraph(Code("a_b"))[0] == "`a_b`"
+    assert paragraph(Code("a `b` c"))[0] == "``a `b` c``"
+    assert paragraph(Code("`a`"))[0] == "`` `a` ``"
+    assert paragraph(Code("a ``` b"))[0] == "````a ``` b````"
+
+
+def test_a_bar_in_code_in_a_table_is_written_as_text() -> None:
+    """Readers of Markdown differ on a "|" in code in a table; outside one, it is code."""
+    in_markdown, _ = both(table(((Code("a|b"),), (Code("c_d"),))))
+    assert in_markdown.splitlines()[-1] == r"| a\|b | `c_d` |"
+    assert paragraph(Code("a|b"))[0] == "`a|b`"
+
+
+def test_a_cell_or_an_item_that_starts_with_a_bracket_or_a_star_is_guarded_in_latex() -> None:
+    """After a row's end, "[off-topic]" stops the compile and "*starred" loses its star."""
+    rows = (
+        ((Given("[off-topic]"),), ("[0.90, 0.98]",)),
+        ((Given("*starred"),), (Given("*"),)),
+    )
+    in_markdown, in_latex = both(table(*rows))
+    assert in_markdown.splitlines()[-2:] == [
+        r"| \[off-topic\] | [0.90, 0.98] |",
+        r"| \*starred | \* |",
+    ]
+    assert in_latex.splitlines()[-5:-3] == [
+        r"\raggedright {}[off-topic] & \raggedright {}[0.90, 0.98] \tabularnewline",
+        r"\raggedright {}*starred & \raggedright {}* \tabularnewline",
+    ]
+    assert r"\item {}[off-topic]" in both(Bullets(((Given("[off-topic]"),),)))[1]
+    assert both(Listing("[off-topic]\n*starred"))[1].splitlines()[1:3] == [
+        r"{}[off-topic]\par",
+        r"{}*starred\par",
+    ]
+
+
+def test_a_table_in_both_formats() -> None:
+    columns = (Column(("Code",), 0.6), Column(("Weight, ", LAMBDA), 0.4, right=True))
+    rows = (
+        ((Quoted("Lying"), " (", Code("lying"), ")", DAGGER), (MINUS, "0.04 [0.10,", TIE, "0.20]")),
+        ((Quoted("None"),), ()),
+    )
+    in_markdown, in_latex = both(Table("Table S2", ("Codes of ", Quoted("Form")), columns, rows))
+    assert in_markdown == (
+        '**Table S2.** Codes of "Form"\n'
+        "\n"
+        "| Code | Weight, λ |\n"
+        "| :--- | ---: |\n"
+        '| "Lying" (`lying`)† | -0.04 [0.10, 0.20] |\n'
+        '| "None" |  |\n'
+    )
+    assert in_latex == (
+        "{\\small\\setlength{\\tabcolsep}{4pt}\n"
+        "\\begin{longtable}{p{\\dimexpr 0.60\\linewidth-2\\tabcolsep\\relax}"
+        "p{\\dimexpr 0.40\\linewidth-2\\tabcolsep\\relax}}\n"
+        "\\multicolumn{2}{p{\\dimexpr \\linewidth-2\\tabcolsep\\relax}}"
+        "{\\raggedright \\textbf{Table~S2.} Codes of ``Form''} \\tabularnewline\n"
+        "\\toprule\n"
+        "\\raggedright Code & \\raggedleft Weight, $\\lambda$ \\tabularnewline\n"
+        "\\midrule\n"
+        "\\endhead\n"
+        "\\raggedright ``Lying'' (\\texttt{lying})$\\dagger$ & "
+        "\\raggedleft $-$0.04 [0.10,~0.20] \\tabularnewline\n"
+        "\\raggedright ``None'' &  \\tabularnewline\n"
+        "\\bottomrule\n"
+        "\\end{longtable}\n"
+        "\\addtocounter{table}{-1}}\n"
+    )
+
+
+def test_every_row_needs_a_cell_for_every_column() -> None:
+    uneven = Table("Table S1", ("Title",), (Column(("One",), 1.0),), ((("a",), ("b",)),))
+    with pytest.raises(ValueError):
+        latex([uneven])
+
+
+def test_long_words_of_code_may_break_and_short_ones_may_not() -> None:
+    digest = "sha256:" + "0123456789abcdef" * 4
+    for block, whole in ((Paragraph((Code(digest),)), False), (table(((Code(digest),),)), False)):
+        text = latex([block])
+        assert (digest in text) is whole
+        assert r"sha256:\allowbreak{}01234567\allowbreak{}89abcdef\allowbreak{}" in text
+        assert digest in "".join(words_of_latex(text))
+    # A name of ordinary length stays whole in a sentence. A table's column can be narrower.
+    assert latex([Paragraph((Code("pejorative_for_speech"),))]) == (
+        "\\texttt{pejorative\\_for\\_speech}\n"
+    )
+    narrow = latex([table(((Code("pejorative_for_speech"),),))])
+    assert r"\texttt{pejorative\_\allowbreak{}for\_\allowbreak{}speech}" in narrow
+
+
+def test_a_listing_keeps_its_lines_and_spaces() -> None:
+    text = "Rules:\n\n  - two  spaces\n\ttab\r\n```\nlast  "
+    in_markdown, in_latex = both(Listing(text))
+    assert in_markdown == "````text\nRules:\n\n  - two  spaces\n    tab\n```\nlast\n````\n"
+    assert in_latex == (
+        "{\\ttfamily\\small\\raggedright\n"
+        "Rules:\\par\n"
+        "\\mbox{}\\par\n"
+        "~~- two~ spaces\\par\n"
+        "~~~~tab\\par\n"
+        "\\textasciigrave{}\\textasciigrave{}\\textasciigrave{}\\par\n"
+        "last\\par\n"
+        "}\n"
+    )
+
+
+def test_headings_titles_and_links() -> None:
+    in_markdown, in_latex = both(
+        Heading(("Supplement",), 1),
+        Heading(("Settings",)),
+        Heading(("Form",), 3),
+        Paragraph(("In ", Title("Science, 382"), "(6671). ", Link("https://doi.org/10.1/a"))),
+    )
+    assert in_markdown == (
+        "# Supplement\n\n## Settings\n\n### Form\n\n"
+        "In *Science, 382*(6671). https://doi.org/10.1/a\n"
+    )
+    assert in_latex == (
+        "\\section*{Supplement}\n\n\\subsection*{Settings}\n\n\\subsubsection*{Form}\n\n"
+        "In \\emph{Science, 382}(6671). \\texttt{https://doi.org/10.1/a}\n"
+    )
+
+
+def test_comments_come_first_in_latex() -> None:
+    assert latex([Paragraph(("Text.",))], ["One.", "Two."]) == "% One.\n% Two.\nText.\n"
+
+
+def test_lines_are_put_together_from_pieces_and_lines() -> None:
+    first = line("The code ", Code("a"), "", ("in ", Quoted("Form")), ".")
+    assert first == ("The code ", Code("a"), "in ", Quoted("Form"), ".")
+    assert joined([first, ("Next.",)]) == (*first, " ", "Next.")
+    assert joined([]) == ()
+
+
+def test_pieces_of_different_kinds_are_not_equal() -> None:
+    assert len({Given("a"), Quoted("a"), Code("a"), Title("a"), Link("a")}) == 5
+
+
+# The readers themselves ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["a_b", "a <b>", "a | b", "$x$", "# a # b", "a ^ b", "@a"])
+def test_the_markdown_reader_refuses_a_sign_that_is_not_escaped(text: str) -> None:
+    with pytest.raises(AssertionError):
+        words_of_markdown(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "50% off",
+        "a_b",
+        "a--b",
+        "{a",
+        "a}",
+        r"\input{x}",
+        r"\begin{itemize}",
+        r'a "b"',
+        "\\begin{itemize}\n\\item [a]\n\\end{itemize}",
+    ],
+)
+def test_the_latex_reader_refuses_what_would_not_compile_or_would_be_lost(text: str) -> None:
+    with pytest.raises(AssertionError):
+        words_of_latex(text)
+
+
+def test_the_latex_reader_counts_the_cells_of_each_row() -> None:
+    text = latex([table((("a",), ("b",)))])
+    assert words_of_latex(text)[-2:] == ["a", "b"]
+    with pytest.raises(AssertionError):
+        words_of_latex(text.replace(r"\raggedright a & ", ""))
+    assert re.search(r"\| a \| b \|", markdown([table((("a",), ("b",)))]))
+    assert markdown_cells(r"| a\|b | c |") == [r" a\|b ", " c "]

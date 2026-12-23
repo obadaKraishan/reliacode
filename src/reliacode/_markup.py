@@ -1,0 +1,390 @@
+"""One document, two formats: the pieces a methods text is made of, and the two small writers that
+turn them into Markdown and LaTeX.
+
+A sentence is built once, as a tuple of pieces. The package's own words are plain ``str``. What
+comes from a user, a codebook or a server has a type that says what it is (:class:`Given`,
+:class:`Quoted`, :class:`Code`), so each writer escapes it in its own way, and both formats say the
+same words.
+
+A few signs in the package's own words are set differently by each writer: :data:`TIE`,
+:data:`MINUS`, :data:`LAMBDA` and :data:`DAGGER`.
+"""
+
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+#: A space at which no line may break, as in "[0.90, 0.98]".
+TIE = "\u00a0"
+#: The minus sign of a number below zero.
+MINUS = "\u2212"
+LAMBDA = "\u03bb"
+DAGGER = "\u2020"
+
+
+@dataclass(frozen=True)
+class Given:
+    """A text that comes from outside the package, such as a coder's name or a note."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class Quoted:
+    """A text from outside, in quotation marks, such as a label."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class Code:
+    """A name or a value to set as code, such as a category's code, a hash or a setting."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class Title:
+    """The title of a publication, in italics. The package's own words only."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class Link:
+    """The web address of a publication. The package's own words only."""
+
+    text: str
+
+
+#: One piece of a sentence. Plain text is the package's own words.
+Piece = str | Given | Quoted | Code | Title | Link
+#: A sentence, a paragraph, a heading or a table's cell.
+Line = tuple[Piece, ...]
+
+
+@dataclass(frozen=True)
+class Heading:
+    """A heading. Level 1 is the document's own, and 2 and 3 are its parts."""
+
+    line: Line
+    level: int = 2
+
+
+@dataclass(frozen=True)
+class Paragraph:
+    line: Line
+
+
+@dataclass(frozen=True)
+class Bullets:
+    items: tuple[Line, ...]
+
+
+@dataclass(frozen=True)
+class Column:
+    """A table's column: its heading, its share of the line's width, and its side."""
+
+    heading: Line
+    share: float
+    right: bool = False
+
+
+@dataclass(frozen=True)
+class Table:
+    """A table with its number, such as "Table S2", and its title above it."""
+
+    number: str
+    title: Line
+    columns: tuple[Column, ...]
+    rows: tuple[tuple[Line, ...], ...]
+
+
+@dataclass(frozen=True)
+class Listing:
+    """A text of several lines, printed as code, line by line."""
+
+    text: str
+
+
+Block = Heading | Paragraph | Bullets | Table | Listing
+
+
+def line(*parts: Piece | Line) -> Line:
+    """The parts as one line. A part can be a line itself."""
+    pieces: list[Piece] = []
+    for part in parts:
+        pieces += part if isinstance(part, tuple) else (part,)
+    return tuple(piece for piece in pieces if piece != "")
+
+
+def joined(lines: Iterable[Line], between: str = " ") -> Line:
+    """The lines as one line, with ``between`` between them: sentences make a paragraph."""
+    pieces: list[Piece] = []
+    for number, part in enumerate(lines):
+        if number:
+            pieces.append(between)
+        pieces += part
+    return tuple(pieces)
+
+
+#: Spaces, line breaks and control characters. Other spaces, such as the one of no width or the
+#: wide one of Chinese text, are part of the text.
+_BLANK = re.compile(r"[\x00-\x20\x7f-\x9f\u2028\u2029]+")
+
+
+def one_line(text: str) -> str:
+    """The text on one line: a line break, or a run of spaces, becomes one space."""
+    return _BLANK.sub(" ", text).strip(" ")
+
+
+def _listed(text: str) -> list[str]:
+    """The lines of a listing. Its spaces are kept, and a tab counts as four."""
+    lines = re.split(r"\r\n|[\n\r\x0b\x0c\x85\u2028\u2029]", text.expandtabs(4))
+    return [re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", each).rstrip(" ") for each in lines]
+
+
+# Markdown --------------------------------------------------------------------------------------
+
+#: What CommonMark and GitHub read as markup ("$...$" is math on GitHub), and "^" and "@", which
+#: other readers of Markdown, such as pandoc, use for superscripts and citations.
+_MARKDOWN = re.compile(r"[\\`*_\[\]<>&~|$#^@]")
+#: A web address. GitHub makes it a link by itself, and would show a backslash inside it, so it is
+#: written between angle brackets, where nothing is escaped.
+_ADDRESS = re.compile(r"""https?://[^\s<>|`\\"]*[^\s<>|`\\".,;:!?')\]}*_~]""")
+#: The start of a list, or a line of hyphens, at the start of a paragraph.
+_LIST_START = re.compile(r"\A(\d{0,9})([-+.)])(?=[\s-]|\Z)")
+
+
+def _escaped_markdown(text: str) -> str:
+    text = one_line(text)
+    parts = []
+    end = 0
+    for address in _ADDRESS.finditer(text):
+        parts += [_MARKDOWN.sub(r"\\\g<0>", text[end : address.start()]), f"<{address[0]}>"]
+        end = address.end()
+    parts.append(_MARKDOWN.sub(r"\\\g<0>", text[end:]))
+    return "".join(parts)
+
+
+def _markdown_code(text: str, in_table: bool) -> str:
+    text = one_line(text)
+    if in_table and "|" in text:
+        # Readers of Markdown differ on a "|" in code in a table, so it is written as text there.
+        return _escaped_markdown(text)
+    fence = _fence(text, 1)
+    space = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{space}{text}{space}{fence}"
+
+
+def _fence(text: str, shortest: int) -> str:
+    """Backticks that the text cannot close: more than any run of them in it."""
+    longest = max((len(run) for run in re.findall("`+", text)), default=0)
+    return "`" * max(shortest, longest + 1)
+
+
+def _markdown_line(pieces: Line, *, in_table: bool = False) -> str:
+    parts = []
+    for piece in pieces:
+        if isinstance(piece, str):
+            parts.append(piece.replace(TIE, " ").replace(MINUS, "-"))
+        elif isinstance(piece, Given):
+            parts.append(_escaped_markdown(piece.text))
+        elif isinstance(piece, Quoted):
+            parts.append(f'"{_escaped_markdown(piece.text)}"')
+        elif isinstance(piece, Code):
+            parts.append(_markdown_code(piece.text, in_table))
+        elif isinstance(piece, Title):
+            parts.append(f"*{piece.text}*")
+        else:
+            parts.append(piece.text)
+    return "".join(parts)
+
+
+def _markdown_start(text: str) -> str:
+    """A paragraph or an item of a list, whose first characters could start a list."""
+    return _LIST_START.sub(r"\1\\\2", text)
+
+
+def _markdown_table(table: Table) -> str:
+    def row(cells: Iterable[Line]) -> str:
+        return f"| {' | '.join(_markdown_line(cell, in_table=True) for cell in cells)} |"
+
+    sides = " | ".join("---:" if column.right else ":---" for column in table.columns)
+    lines = [
+        f"**{table.number}.** {_markdown_line(table.title)}",
+        "",
+        row(column.heading for column in table.columns),
+        f"| {sides} |",
+        *(row(cells) for cells in table.rows),
+    ]
+    return "\n".join(lines)
+
+
+def _markdown_block(block: Block) -> str:
+    if isinstance(block, Heading):
+        return f"{'#' * block.level} {_markdown_line(block.line)}"
+    if isinstance(block, Paragraph):
+        return _markdown_start(_markdown_line(block.line))
+    if isinstance(block, Bullets):
+        return "\n".join(f"- {_markdown_start(_markdown_line(item))}" for item in block.items)
+    if isinstance(block, Table):
+        return _markdown_table(block)
+    lines = "\n".join(_listed(block.text))
+    fence = _fence(lines, 3)
+    return f"{fence}text\n{lines}\n{fence}"
+
+
+def markdown(blocks: Iterable[Block]) -> str:
+    """The document in Markdown, as CommonMark and GitHub read it."""
+    return "\n\n".join(_markdown_block(block) for block in blocks) + "\n"
+
+
+# LaTeX -----------------------------------------------------------------------------------------
+
+_LATEX = str.maketrans(
+    {
+        "\\": r"\textbackslash{}",
+        "{": r"\{",
+        "}": r"\}",
+        "$": r"\$",
+        "&": r"\&",
+        "#": r"\#",
+        "%": r"\%",
+        "_": r"\_",
+        "^": r"\textasciicircum{}",
+        "~": r"\textasciitilde{}",
+        "<": r"\textless{}",
+        ">": r"\textgreater{}",
+        "|": r"\textbar{}",
+        "`": r"\textasciigrave{}",
+        '"': r"\symbol{34}",
+    }
+)
+_LATEX_SIGNS = str.maketrans({TIE: "~", MINUS: "$-$", LAMBDA: r"$\lambda$", DAGGER: r"$\dagger$"})
+#: Between two characters that LaTeX would join: "--" is a dash, and "''" and ",," are quotation
+#: marks.
+_JOINED = re.compile(r"(?<=([-',]))(?=\1)")
+#: A word of code longer than this may break across lines: in a paragraph, and in a table's cell.
+_LONG_IN_TEXT = 24
+_LONG_IN_TABLE = 12
+#: Where a long word of code has no sign to break after, it may break after this many characters.
+_PART = 8
+
+
+def _escaped_latex(text: str) -> str:
+    return _JOINED.sub("{}", one_line(text).translate(_LATEX))
+
+
+def _latex_code(text: str, longest: int) -> str:
+    words = [_latex_word(word, longest) for word in one_line(text).split(" ")]
+    return rf"\texttt{{{' '.join(words)}}}"
+
+
+def _latex_word(word: str, longest: int) -> str:
+    """One word of code, with the places where a long one may break: after its signs, and inside
+    a part that is long itself, such as a hash."""
+    if len(word) <= longest:
+        return _escaped_latex(word)
+    parts: list[str] = []
+    for part in re.findall(r"[^\W_]+[\W_]*|[\W_]+", word):
+        if len(part) <= longest:
+            parts.append(part)
+        else:
+            parts += [part[at : at + _PART] for at in range(0, len(part), _PART)]
+    return r"\allowbreak{}".join(_escaped_latex(part) for part in parts)
+
+
+def _latex_line(pieces: Line, *, in_table: bool = False) -> str:
+    longest = _LONG_IN_TABLE if in_table else _LONG_IN_TEXT
+    parts = []
+    for piece in pieces:
+        if isinstance(piece, str):
+            text = _JOINED.sub("{}", piece.translate(_LATEX))
+            parts.append(text.translate(_LATEX_SIGNS))
+        elif isinstance(piece, Given):
+            parts.append(_escaped_latex(piece.text))
+        elif isinstance(piece, Quoted):
+            text = _escaped_latex(piece.text)
+            # An apostrophe at the end would join the closing marks.
+            text += "{}" if text.endswith("'") else ""
+            parts.append(f"``{text}''")
+        elif isinstance(piece, Title):
+            parts.append(rf"\emph{{{_escaped_latex(piece.text)}}}")
+        else:
+            parts.append(_latex_code(piece.text, longest))
+    return "".join(parts)
+
+
+def _guarded(text: str) -> str:
+    """Text after the end of a table's row, an ``\\item`` or a line of a listing, whose first
+    "[" or "*" could be read as part of that command."""
+    return f"{{}}{text}" if text.startswith(("[", "*")) else text
+
+
+def _latex_table(table: Table) -> str:
+    def cell(content: Line, right: bool) -> str:
+        side = r"\raggedleft" if right else r"\raggedright"
+        text = _guarded(_latex_line(content, in_table=True))
+        return f"{side} {text}" if text else ""
+
+    def row(cells: Iterable[Line]) -> str:
+        sides = zip(cells, table.columns, strict=True)
+        return " & ".join(cell(content, column.right) for content, column in sides) + end
+
+    end = r" \tabularnewline"
+    widths = "".join(
+        rf"p{{\dimexpr {column.share:.2f}\linewidth-2\tabcolsep\relax}}" for column in table.columns
+    )
+    title = rf"\raggedright \textbf{{{table.number.replace(' ', '~')}.}} {_latex_line(table.title)}"
+    lines = [
+        r"{\small\setlength{\tabcolsep}{4pt}",
+        rf"\begin{{longtable}}{{{widths}}}",
+        rf"\multicolumn{{{len(table.columns)}}}"
+        rf"{{p{{\dimexpr \linewidth-2\tabcolsep\relax}}}}{{{title}}}{end}",
+        r"\toprule",
+        row(column.heading for column in table.columns),
+        r"\midrule",
+        r"\endhead",
+        *(row(cells) for cells in table.rows),
+        r"\bottomrule",
+        r"\end{longtable}",
+        r"\addtocounter{table}{-1}}",
+    ]
+    return "\n".join(lines)
+
+
+def _latex_listing(text: str) -> str:
+    lines = [r"{\ttfamily\small\raggedright"]
+    for each in _listed(text):
+        words = each.lstrip(" ")
+        indent = "~" * (len(each) - len(words))
+        shown = " ".join(_latex_word(word, _LONG_IN_TEXT) for word in words.split(" "))
+        # Of several spaces in a row, LaTeX would keep one.
+        shown = re.sub(r" (?= )", "~", shown)
+        lines.append((_guarded(indent + shown) or r"\mbox{}") + r"\par")
+    return "\n".join([*lines, "}"])
+
+
+def _latex_block(block: Block) -> str:
+    if isinstance(block, Heading):
+        command = {1: "section", 2: "subsection", 3: "subsubsection"}[block.level]
+        return rf"\{command}*{{{_latex_line(block.line)}}}"
+    if isinstance(block, Paragraph):
+        return _latex_line(block.line)
+    if isinstance(block, Bullets):
+        items = [rf"\item {_guarded(_latex_line(item))}" for item in block.items]
+        return "\n".join([r"\begin{itemize}", *items, r"\end{itemize}"])
+    if isinstance(block, Table):
+        return _latex_table(block)
+    return _latex_listing(block.text)
+
+
+def latex(blocks: Iterable[Block], comments: Sequence[str] = ()) -> str:
+    """The document in LaTeX, with ``comments`` on its first lines.
+
+    Paragraphs, headings, lists and listings need no package. A table needs ``longtable`` and
+    ``booktabs``.
+    """
+    top = "".join(f"% {comment}\n" for comment in comments)
+    return top + "\n\n".join(_latex_block(block) for block in blocks) + "\n"
