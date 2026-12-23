@@ -31,7 +31,7 @@ from reliacode import (
     variable_reliability,
 )
 from reliacode import _methods_facts as facts
-from reliacode._markup import MINUS, Given, Line, Paragraph, markdown
+from reliacode._markup import MINUS, Code, Given, Line, Paragraph, markdown
 
 REPEATED = parse_codebook(
     """
@@ -310,7 +310,10 @@ def test_given_text_is_never_read_as_the_packages_own_words() -> None:
 def test_the_names_a_server_gave_are_counted() -> None:
     answers = [response(model=name) for name in ("a", "b", "a")]
     answers += [answers[0].model_copy(update={"model": name}) for name in (None, "")]
-    assert facts.served(answers) == {"a": 2, "b": 1, None: 2}
+    assert facts.served(answers) == {Code("a"): 2, Code("b"): 1, None: 2}
+    # Two folders that hold the same model are one name in print.
+    answers = [response(model=name) for name in ("/x/m-7b", "/y/m-7b")]
+    assert facts.served(answers) == {Code("m-7b"): 2}
 
 
 # A run -----------------------------------------------------------------------------------------

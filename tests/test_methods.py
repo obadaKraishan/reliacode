@@ -9,84 +9,62 @@ from pathlib import Path
 import pytest
 
 import reliacode
-from helpers import AGREEMENT, EXAMPLES, FakeBatchAPI, FakeClock, matrix_rows, one_variable
-from markup_tools import same_words
+from helpers import AGREEMENT, one_variable
 from methods_case import (
     CODEBOOK,
     FORM,
+    NEWS,
     PRICES,
     SEVERITY,
     START,
     Server,
+    agree,
     answer,
+    batch_run,
+    coded,
+    entry,
+    estimated,
+    frames,
+    ledger_with,
+    many_variables,
+    priced,
+    small,
+    strata_of,
     study,
     with_answers,
     with_settings,
+    written,
 )
 from reliacode import (
-    AnthropicBackend,
-    BatchRun,
     Codebook,
-    CodebookPrevalence,
-    Codes,
     CodingRun,
     FakeBackend,
     Ledger,
-    LedgerEntry,
-    LedgerSummary,
-    ModelPrice,
     PriceTable,
     Response,
     Rule,
-    VariableReliability,
     _methods_text,
-    code,
-    code_in_batches,
     codebook_prevalence,
     codebook_reliability,
-    load_codebook,
     parse_codebook,
     prevalence,
-    read_codes,
     read_ledger,
     summarize,
 )
 from reliacode._methods_facts import Coding
 from reliacode.methods import methods_text
-from reliacode.reliability import METHOD, Agreement, Interval
+from reliacode.reliability import METHOD, Interval
 
-NEWS = load_codebook(EXAMPLES / "news_frames.yaml")
 TITLE = '"Incivility in reader comments (example)" (version 0.1, sha256:0a56109f1da2)'
 
 
 def text_of(codebook: Codebook = CODEBOOK, units: str = "comments", **inputs: object) -> str:
-    """The text in Markdown, once the LaTeX is found to say the same words."""
-    made = methods_text(codebook, units=units, **inputs)
-    same_words(made.text_markdown, made.text_latex)
-    return made.text_markdown.removesuffix("\n")
+    """The text in Markdown."""
+    return written(codebook, units, **inputs).text_markdown.removesuffix("\n")
 
 
 def study_run(**changes: object) -> CodingRun:
     return study().run.model_copy(update=changes)
-
-
-def small(
-    answers: list[str], codebook: Codebook = CODEBOOK, backend: object = None, **settings: object
-) -> CodingRun:
-    """A run of a few invented texts. Each answer that cannot be used is asked again."""
-    settings.setdefault("texts", {"t1": "One.", "t2": "Two."})
-    settings.setdefault("recipe", "per_unit")
-    return code(codebook, backend=backend or Server(answers), **settings)
-
-
-def many_variables(count: int) -> Codebook:
-    """A codebook with the variables v0, v1 and so on, labeled "V0", "V1" and so on."""
-    lines = ["name: many", "variables:"]
-    for number in range(count):
-        lines += [f"  - name: v{number}", f"    label: V{number}", "    definition: Invented."]
-        lines += ["    categories:"]
-        lines += [f"      - {{code: {code}, definition: Invented.}}" for code in ("a", "b")]
-    return parse_codebook("\n".join(lines))
 
 
 # The coding ------------------------------------------------------------------------------------
@@ -424,40 +402,6 @@ def test_answers_from_a_test_backend_among_others_are_counted() -> None:
 # Batches
 
 
-def batch_run(folder: Path, answer_to: object, **settings: object) -> BatchRun:
-    """A run of the news codebook through a mock of the Message Batches API."""
-    api, clock = FakeBatchAPI(answer_to), FakeClock()
-    backend = AnthropicBackend(
-        "claude-test-model",
-        api_key_env="RELIACODE_TEST_ANTHROPIC_KEY",
-        transport=api.transport,
-        sleep=clock.sleep,
-        clock=clock,
-    )
-    return code_in_batches(
-        NEWS,
-        {"n1": "One.", "n2": "Two."},
-        backend=backend,
-        state=folder / "state.json",
-        report=lambda _: None,
-        **settings,
-    )
-
-
-@pytest.fixture
-def key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("RELIACODE_TEST_ANTHROPIC_KEY", "not-a-real-key")
-
-
-def frames(custom_id: str, params: dict) -> str:
-    """The second text's second variable needs a second ask."""
-    frame = "Variable: dominant_frame" in str(params["system"])
-    if custom_id == "a1-t4":
-        return "?"
-    return '{"code": "economic"}' if frame else '{"code": "government"}'
-
-
-@pytest.mark.usefixtures("key")
 def test_a_run_through_batches(tmp_path: Path) -> None:
     made = batch_run(tmp_path, frames)
     text = text_of(NEWS, units="articles", run=made)
@@ -477,7 +421,6 @@ def test_a_run_through_batches(tmp_path: Path) -> None:
     assert "4 of the 5 answers came from 2 batches of" in text_of(NEWS, run=some)
 
 
-@pytest.mark.usefixtures("key")
 def test_batch_requests_that_got_no_answer_are_counted_by_reason(tmp_path: Path) -> None:
     ends = {
         "a1-t1": {"type": "expired"},
@@ -507,7 +450,6 @@ def test_batch_requests_that_got_no_answer_are_counted_by_reason(tmp_path: Path)
     ) in text_of(NEWS, run=made.model_copy(update={"failed": tuple(others)}))
 
 
-@pytest.mark.usefixtures("key")
 def test_a_run_whose_every_request_failed(tmp_path: Path) -> None:
     made = batch_run(tmp_path, lambda *_: {"type": "canceled"})
     text = text_of(NEWS, run=made)
@@ -521,36 +463,8 @@ def test_a_run_whose_every_request_failed(tmp_path: Path) -> None:
 # Calls, tokens and cost
 
 
-def entry(each: Response, **changes: object) -> LedgerEntry:
-    """A ledger line for an answer to the study's prompt."""
-    run = study().run
-    line = LedgerEntry.from_response(
-        each,
-        outcome="answered",
-        variable=f"{FORM}+{SEVERITY}",
-        codebook_hash=run.codebook_hash,
-        prompt_hash=run.prompts[0].hash,
-        text="Invented.",
-    )
-    return line.model_copy(update=changes)
-
-
-def ledger_with(count: int, **changes: object) -> LedgerSummary:
-    """The study's ledger, with its first answered calls changed."""
-    lines = list(study().entries)
-    first = [number for number, line in enumerate(lines) if line.outcome != "failed"][:count]
-    for number in first:
-        lines[number] = lines[number].model_copy(update=changes)
-    return summarize(lines, PRICES)
-
-
 NO_TOKENS = {"prompt_tokens": None, "completion_tokens": None, "token_source": None}
 TOOK = "The coding took 2,033 calls with 1,903,211 input and 41,022 output tokens"
-
-
-def priced(input_per_million: float, output_per_million: float = 0.0) -> PriceTable:
-    price = ModelPrice(input_per_million=input_per_million, output_per_million=output_per_million)
-    return PRICES.model_copy(update={"prices": {"example-model": price}})
 
 
 @pytest.mark.parametrize(
@@ -633,7 +547,6 @@ def test_a_ledger_that_covers_more_or_less_than_the_run_says_so() -> None:
     ) in text
 
 
-@pytest.mark.usefixtures("key")
 def test_the_first_answers_of_failed_second_asks_belong_to_the_run(tmp_path: Path) -> None:
     def ends(custom_id: str, params: dict) -> object:
         return {"type": "expired"} if custom_id == "a2-t4" else frames(custom_id, params)
@@ -684,7 +597,7 @@ def test_the_models_of_a_ledger() -> None:
         "(2 calls) on 2 December"
     ) in called({n: {"model_requested": "b", "model_returned": "b"} for n in (8, 9)})
     six = {n: {"model_requested": f"m{n}"} for n in range(5)}
-    assert "The calls went to 6 models (Table S2) on 2 December" in called(six)
+    assert "The calls went to 6 models (Tables S2 and S3) on 2 December" in called(six)
 
 
 def test_a_ledger_for_some_of_the_variables() -> None:
@@ -717,19 +630,6 @@ def paragraph_of(number: int, codebook: Codebook = CODEBOOK, **inputs: object) -
     """One paragraph of the text, without the closing sentence."""
     text = re.sub(r" (Computed|Reported) with reliacode .*\Z", "", text_of(codebook, **inputs))
     return text.split("\n\n")[number]
-
-
-def agree(value: float | None = 0.5, **changes: object) -> VariableReliability:
-    """The study's agreement of anna and ben, with another alpha and other fields."""
-    fields = {name: changes.pop(name) for name in list(changes) if name in Agreement.model_fields}
-    alpha = study().coders.alpha.model_copy(update={"value": value, **fields})
-    return study().coders.model_copy(update={"alpha": alpha, **changes})
-
-
-def coded(codebook: Codebook, **values: dict[str, list[str | None]]) -> Codes:
-    """Codes of units 1, 2, 3 and so on: for each variable, each coder's values."""
-    rows = [row for name, matrix in values.items() for row in matrix_rows(name, matrix)]
-    return read_codes(codebook, rows)
 
 
 def test_the_agreement_paragraph() -> None:
@@ -789,8 +689,7 @@ def test_agreement_without_the_model_is_not_passed_off_as_a_check_of_it() -> Non
 
 def test_up_to_five_variables_get_their_figures() -> None:
     codebook = many_variables(5)
-    shares = {"codebook_hash": codebook.content_hash()}
-    results = [agree(number / 10, variable=f"v{number}", **shares) for number in range(5)]
+    results = [agree(number / 10, codebook, variable=f"v{number}") for number in range(5)]
     rest = "(nominal; 95% CI [0.90, 0.98]; 97% agreement; 200 comments)"
     assert paragraph_of(1, codebook, reliability=results).startswith(
         f'Agreement between anna and ben was Krippendorff\'s alpha = 0.00 for "V0" {rest}, 0.10 '
@@ -801,15 +700,14 @@ def test_up_to_five_variables_get_their_figures() -> None:
 
 def test_more_variables_get_the_range_with_the_lowest_and_the_highest() -> None:
     codebook = many_variables(6)
-    shares = {"codebook_hash": codebook.content_hash()}
     values = [0.5, 0.31, -0.2, 0.997, 0.6, 0.7]
-    results = [agree(value, variable=f"v{n}", **shares) for n, value in enumerate(values)]
+    results = [agree(value, codebook, variable=f"v{n}") for n, value in enumerate(values)]
     rest = "(nominal; 95% CI [0.90, 0.98]; 97% agreement; 200 comments)"
     assert paragraph_of(1, codebook, reliability=results).startswith(
         f'Agreement between anna and ben was Krippendorff\'s alpha from -0.20 for "V2" {rest} to '
         f'above 0.99 for "V3" {rest}, over 6 variables (Table S2). The intervals are'
     )
-    results = [agree(1.0, variable=f"v{number}", **shares) for number in range(6)]
+    results = [agree(1.0, codebook, variable=f"v{number}") for number in range(6)]
     assert paragraph_of(1, codebook, reliability=results).startswith(
         "Agreement between anna and ben was Krippendorff's alpha = 1.00 for each of 6 variables "
         "(Table S2). The intervals are"
@@ -861,8 +759,7 @@ def test_an_undefined_alpha_is_said_to_be_not_defined() -> None:
         'defined for "tone" (nominal; 100% agreement; 3 comments); the reason is in the supplement.'
     )
     many = many_variables(6)
-    shares = {"codebook_hash": many.content_hash(), "interval": None}
-    undefined = [agree(None, variable=f"v{number}", **shares) for number in range(6)]
+    undefined = [agree(None, many, variable=f"v{n}", interval=None) for n in range(6)]
     assert paragraph_of(1, many, reliability=undefined[:2]).endswith(
         'and "V1" (nominal; 97% agreement; 200 comments); the reasons are in the supplement.'
     )
@@ -904,8 +801,8 @@ def test_each_coded_variable_without_figures_is_named() -> None:
     codebook = many_variables(7)
     backend = Server(["{" + ", ".join(f'"v{n}": "a"' for n in range(7)) + "}"] * 2)
     run = small([], codebook, backend=backend)
-    shares = {"codebook_hash": codebook.content_hash(), "coders": ("anna", "model")}
-    text = paragraph_of(1, codebook, run=run, reliability=agree(variable="v3", **shares))
+    result = agree(0.5, codebook, variable="v3", coders=("anna", "model"))
+    text = paragraph_of(1, codebook, run=run, reliability=result)
     assert text.endswith('No agreement is reported for "V0", "V1", "V2", "V4", "V5" and "V6".')
 
 
@@ -927,32 +824,6 @@ def test_records_of_several_versions_name_each() -> None:
 
 
 # The prevalence --------------------------------------------------------------------------------
-
-
-def estimated(
-    codebook: Codebook,
-    *,
-    gold: str | tuple[str, ...] = "anna",
-    population: int = 60,
-    sample: int = 30,
-    values: dict[str, dict[str, dict[int, str | None]]] | None = None,
-    **settings: object,
-) -> CodebookPrevalence:
-    """The prevalence of every code of a codebook. The model and the gold coders give the codes of
-    each variable in turn, unit by unit. ``values`` replaces some: variable, coder, unit, code."""
-    people = (gold,) if isinstance(gold, str) else gold
-    matrices: dict[str, dict[str, list[str | None]]] = {}
-    for variable in codebook.variables:
-        codes = variable.codes
-        matrix = {"model": [codes[n % len(codes)] for n in range(population)]}
-        matrix |= {name: matrix["model"][:sample] for name in people}
-        for coder, others in (values or {}).get(variable.name, {}).items():
-            changed = list(matrix[coder])
-            for unit, value in others.items():
-                changed[unit - 1] = value
-            matrix[coder] = changed
-        matrices[variable.name] = matrix
-    return codebook_prevalence(codebook, coded(codebook, **matrices), gold=list(people), **settings)
 
 
 YES_NO = parse_codebook(one_variable(["yes", "no"]))
@@ -1010,11 +881,6 @@ STRATIFIED = (
     "may fall short of 95% coverage, because few gold comments have the code or lack it: fewer "
     "than 10 in the whole sample, or fewer than 5 in a stratum with at least 10% of the comments."
 )
-
-
-def strata_of(units: int, first: int) -> dict[str, str]:
-    """The first units in one stratum, and the others in another."""
-    return {str(n): "early" if n <= first else "late" for n in range(1, units + 1)}
 
 
 def test_codes_with_few_gold_units_in_a_simple_sample() -> None:
@@ -1391,7 +1257,6 @@ def test_a_ledger_of_another_codebook_or_another_run() -> None:
         )
 
 
-@pytest.mark.usefixtures("key")
 def test_a_ledger_with_other_calls_is_refused_and_the_message_shows_what_to_keep(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

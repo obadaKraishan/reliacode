@@ -6,6 +6,7 @@ fixed times, token counts, prices and seeds, so the texts are the same on every 
 """
 
 import json
+import re
 import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import suppress
@@ -17,10 +18,14 @@ from pathlib import Path
 import pytest
 
 import reliacode
-from helpers import EXAMPLES
+from helpers import EXAMPLES, FakeBatchAPI, FakeClock, matrix_rows
+from markup_tools import same_words
 from reliacode import (
+    AnthropicBackend,
     BackendError,
+    BatchRun,
     Codebook,
+    CodebookPrevalence,
     Codes,
     CodingRun,
     Ledger,
@@ -32,16 +37,23 @@ from reliacode import (
     Response,
     VariablePrevalence,
     VariableReliability,
+    code_in_batches,
+    codebook_prevalence,
     coding,
     load_codebook,
+    parse_codebook,
     read_codes,
     summarize,
     variable_prevalence,
     variable_reliability,
 )
+from reliacode.methods import MethodsText, methods_text
+from reliacode.reliability import Agreement
 
 FORM, SEVERITY = "incivility_form", "severity"
 CODEBOOK = load_codebook(EXAMPLES / "incivility.yaml")
+#: The codebook of the runs through batches.
+NEWS = load_codebook(EXAMPLES / "news_frames.yaml")
 SEED = 20261224
 #: When the model's first answer came.
 START = datetime(2026, 12, 2, 9, 0, tzinfo=timezone.utc)
@@ -246,3 +258,153 @@ def with_settings(run: CodingRun, **settings: object) -> CodingRun:
     return with_answers(
         run, lambda _, each: {"parameters": each.parameters.model_copy(update=settings)}
     )
+
+
+# What is written, and small records to write from --------------------------------------------
+
+
+def written(
+    codebook: Codebook = CODEBOOK, units: str = "comments", **inputs: object
+) -> MethodsText:
+    """What methods_text() writes, once both formats are found to say the same words, the tables
+    to be numbered in order, and the text to point to tables that exist."""
+    made = methods_text(codebook, units=units, **inputs)
+    same_words(made.text_markdown, made.text_latex)
+    same_words(made.supplement_markdown, made.supplement_latex)
+    titles = re.findall(r"^\*\*Table S(\d+)\.\*\*", made.supplement_markdown, re.MULTILINE)
+    assert titles == [str(number) for number in range(1, len(titles) + 1)]
+    pointers = re.findall(r"\bTables? (S\d+(?:(?:, | and | to )S\d+)*)", made.text_markdown)
+    assert {*re.findall(r"\d+", " ".join(pointers))} <= {*titles}
+    return made
+
+
+def small(
+    answers: list[str], codebook: Codebook = CODEBOOK, backend: object = None, **settings: object
+) -> CodingRun:
+    """A run of a few invented texts. Each answer that cannot be used is asked again."""
+    settings.setdefault("texts", {"t1": "One.", "t2": "Two."})
+    settings.setdefault("recipe", "per_unit")
+    return reliacode.code(codebook, backend=backend or Server(answers), **settings)
+
+
+def many_variables(count: int) -> Codebook:
+    """A codebook with the variables v0, v1 and so on, labeled "V0", "V1" and so on."""
+    lines = ["name: many", "variables:"]
+    for number in range(count):
+        lines += [f"  - name: v{number}", f"    label: V{number}", "    definition: Invented."]
+        lines += ["    categories:"]
+        lines += [f"      - {{code: {code}, definition: Invented.}}" for code in ("a", "b")]
+    return parse_codebook("\n".join(lines))
+
+
+def batch_run(folder: Path, answer_to: object, **settings: object) -> BatchRun:
+    """A run of the news codebook through a mock of the Message Batches API."""
+    api, clock = FakeBatchAPI(answer_to), FakeClock()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("RELIACODE_TEST_ANTHROPIC_KEY", "not-a-real-key")
+        backend = AnthropicBackend(
+            "claude-test-model",
+            api_key_env="RELIACODE_TEST_ANTHROPIC_KEY",
+            transport=api.transport,
+            sleep=clock.sleep,
+            clock=clock,
+        )
+        return code_in_batches(
+            NEWS,
+            {"n1": "One.", "n2": "Two."},
+            backend=backend,
+            state=folder / "state.json",
+            report=lambda _: None,
+            **settings,
+        )
+
+
+def frames(custom_id: str, params: dict) -> str:
+    """The second text's second variable needs a second ask."""
+    frame = "Variable: dominant_frame" in str(params["system"])
+    if custom_id == "a1-t4":
+        return "?"
+    return '{"code": "economic"}' if frame else '{"code": "government"}'
+
+
+def entry(each: Response, **changes: object) -> LedgerEntry:
+    """A ledger line for an answer to the study's prompt."""
+    run = study().run
+    line = LedgerEntry.from_response(
+        each,
+        outcome="answered",
+        variable=f"{FORM}+{SEVERITY}",
+        codebook_hash=run.codebook_hash,
+        prompt_hash=run.prompts[0].hash,
+        text="Invented.",
+    )
+    return line.model_copy(update=changes)
+
+
+def ledger_with(count: int, **changes: object) -> LedgerSummary:
+    """The study's ledger, with its first answered calls changed."""
+    lines = list(study().entries)
+    first = [number for number, line in enumerate(lines) if line.outcome != "failed"][:count]
+    for number in first:
+        lines[number] = lines[number].model_copy(update=changes)
+    return summarize(lines, PRICES)
+
+
+def priced(input_per_million: float, output_per_million: float = 0.0) -> PriceTable:
+    price = ModelPrice(input_per_million=input_per_million, output_per_million=output_per_million)
+    return PRICES.model_copy(update={"prices": {"example-model": price}})
+
+
+def agree(
+    value: float | None = 0.5, codebook: Codebook = CODEBOOK, **changes: object
+) -> VariableReliability:
+    """The study's agreement of anna and ben, with another alpha and other fields. With other
+    coders or another variable, every coder gives the first code of the variable each time."""
+    record = study().coders
+    fields = {name: changes.pop(name) for name in list(changes) if name in Agreement.model_fields}
+    if changes.keys() & {"coders", "variable"}:
+        first, *others = codebook.variable(changes.get("variable", record.variable)).codes
+        coders = changes.get("coders", record.coders)
+        given = {first: 1.0} | dict.fromkeys(others, 0.0)
+        fields = {"coder_shares": dict.fromkeys(coders, given)} | fields
+        changes = {"kappa": record.kappa if len(coders) == 2 else None} | changes
+    alpha = record.alpha.model_copy(update={"value": value, **fields})
+    changes["codebook_hash"] = codebook.content_hash()
+    return record.model_copy(update={"alpha": alpha, **changes})
+
+
+def coded(codebook: Codebook, **values: dict[str, list[str | None]]) -> Codes:
+    """Codes of units 1, 2, 3 and so on: for each variable, each coder's values."""
+    rows = [row for name, matrix in values.items() for row in matrix_rows(name, matrix)]
+    return read_codes(codebook, rows)
+
+
+def estimated(
+    codebook: Codebook,
+    *,
+    gold: str | tuple[str, ...] = "anna",
+    population: int = 60,
+    sample: int = 30,
+    values: dict[str, dict[str, dict[int, str | None]]] | None = None,
+    **settings: object,
+) -> CodebookPrevalence:
+    """The prevalence of every code of a codebook. The model and the gold coders give the codes of
+    each variable in turn, unit by unit. ``values`` replaces some: variable, coder, unit, code."""
+    people = (gold,) if isinstance(gold, str) else gold
+    matrices: dict[str, dict[str, list[str | None]]] = {}
+    for variable in codebook.variables:
+        codes = variable.codes
+        matrix = {"model": [codes[n % len(codes)] for n in range(population)]}
+        matrix |= {name: matrix["model"][:sample] for name in people}
+        for coder, others in (values or {}).get(variable.name, {}).items():
+            changed = list(matrix[coder])
+            for unit, value in others.items():
+                changed[unit - 1] = value
+            matrix[coder] = changed
+        matrices[variable.name] = matrix
+    return codebook_prevalence(codebook, coded(codebook, **matrices), gold=list(people), **settings)
+
+
+def strata_of(units: int, first: int) -> dict[str, str]:
+    """The first units in one stratum, and the others in another."""
+    return {str(n): "early" if n <= first else "late" for n in range(1, units + 1)}

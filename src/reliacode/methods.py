@@ -1,9 +1,10 @@
 """A methods text from the records: what was coded and how, how far the coders agree, and how the
 prevalence of each code was estimated.
 
-:func:`methods_text` reads what the other modules recorded and writes up to three short paragraphs.
-It computes nothing: every figure is a record's own, rounded for print. It claims nothing that no
-record holds, and it says what is missing.
+:func:`methods_text` reads what the other modules recorded and writes up to three short paragraphs,
+and a supplement with the tables, the notes and the prompts behind them. It computes nothing:
+every figure is a record's own, rounded for print. It claims nothing that no record holds, and it
+says what is missing.
 """
 
 from collections.abc import Mapping, Sequence
@@ -21,6 +22,7 @@ from reliacode._methods_facts import (
     estimates,
     words,
 )
+from reliacode._methods_supplement import supplement
 from reliacode._methods_text import paragraphs
 from reliacode.batches import BatchRun
 from reliacode.codebook import Codebook
@@ -34,18 +36,28 @@ from reliacode.reliability import CodebookReliability, VariableReliability, _and
 _Reliability = CodebookReliability | VariableReliability
 _Prevalence = CodebookPrevalence | VariablePrevalence
 
+#: The first line of a supplement in LaTeX.
+_PACKAGES = r"This supplement needs \usepackage{longtable} and \usepackage{booktabs}."
+
 
 class MethodsText(BaseModel):
     """What :func:`methods_text` wrote, in Markdown and in LaTeX. Both say the same words.
 
     Attributes:
-        text_markdown, text_latex: the methods text.
+        text_markdown, text_latex: the methods text, up to three paragraphs. In LaTeX, it needs no
+            package.
+        supplement_markdown, supplement_latex: the supplement: the settings, the missing codes,
+            the agreement, the prevalence and the calls in tables, then every note behind the
+            figures, the prompts and the references. In LaTeX, it needs the packages longtable
+            and booktabs, as its first line says.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     text_markdown: str
     text_latex: str
+    supplement_markdown: str
+    supplement_latex: str
 
 
 def methods_text(
@@ -56,8 +68,9 @@ def methods_text(
     reliability: _Reliability | Sequence[_Reliability] | None = None,
     prevalence: _Prevalence | Sequence[_Prevalence] | None = None,
     units: str = "units",
+    prompts: bool = True,
 ) -> MethodsText:
-    """Write a methods text from reliacode's records.
+    """Write a methods text and its supplement from reliacode's records.
 
     Args:
         codebook: the codebook that every record was made with.
@@ -69,6 +82,7 @@ def methods_text(
         prevalence: a result of :func:`reliacode.variable_prevalence` or
             :func:`reliacode.codebook_prevalence`, or a list of them.
         units: the plural noun for what was coded, such as ``"comments"``.
+        prompts: ``False`` leaves the prompts out of the supplement, which then says so.
 
     Raises:
         TypeError: an argument is not as described.
@@ -86,6 +100,11 @@ def methods_text(
             "There is nothing to write from. Give at least one of run=, ledger=, reliability= and "
             "prevalence=, such as methods_text(codebook, run=run, ledger=ledger.summary())."
         )
+    if not isinstance(prompts, bool):
+        raise TypeError(
+            "prompts should be True, to print the prompts in the supplement, or False, but it is "
+            f"{_kind(prompts)}."
+        )
     _check_run(codebook, run)
     _check_ledger(codebook, ledger, run)
     agreement = _agreement_results(codebook, reliability)
@@ -99,8 +118,15 @@ def methods_text(
         estimates=estimates(shares),
         version=__version__,
     )
-    text = paragraphs(records, Tables(records))
-    return MethodsText(text_markdown=markdown(text), text_latex=latex(text))
+    tables = Tables(records)
+    text = paragraphs(records, tables)
+    more = supplement(records, tables, prompts=prompts)
+    return MethodsText(
+        text_markdown=markdown(text),
+        text_latex=latex(text),
+        supplement_markdown=markdown(more),
+        supplement_latex=latex(more, comments=[_PACKAGES]),
+    )
 
 
 # What is refused -------------------------------------------------------------------------------

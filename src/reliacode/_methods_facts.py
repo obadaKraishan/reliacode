@@ -33,6 +33,8 @@ MOST_VARIABLES = 5
 #: How many coders the text names, and how many columns a table of their shares has. The shares of
 #: more coders than this go to another table.
 MOST_CODERS = 6
+#: How many models a table of calls has columns for, beside the one for all of them.
+MOST_MODELS = 5
 #: The endpoint a :class:`~reliacode.FakeBackend` records.
 TEST_ENDPOINT = "fake"
 
@@ -302,12 +304,10 @@ class Names:
 
     def coders(self, names: Iterable[str], models: Iterable[str] = (MODEL_CODER,)) -> Line:
         """The coders' names, the model last: "anna, ben and the model"."""
-        models = set(models)
-        people = [name for name in names if name not in models]
-        shown: list[Line] = [(Given(name),) for name in people]
-        machines = [name for name in names if name in models]
-        shown += [("the model",) if name == MODEL_CODER else (Given(name),) for name in machines]
-        return listed(shown)
+        return listed(
+            ("the model",) if name == MODEL_CODER else (Given(name),)
+            for name in model_last(names, models)
+        )
 
     def each(self, counts: Mapping[str, int], *, noun: bool = False) -> Line:
         """A count for each variable: "6" for one variable, "6 for each variable" when they are
@@ -326,6 +326,12 @@ class Names:
             (*((f"{count:,}",) if number else named(count)), " for ", *self.variable(name))
             for number, (name, count) in enumerate(counts.items())
         )
+
+
+def model_last(coders: Iterable[str], models: Iterable[str]) -> list[str]:
+    """The coders in their own order, those that stand for a model after the people."""
+    models = set(models)
+    return sorted(coders, key=lambda name: name in models)
 
 
 def short_hash(digest: str) -> Given:
@@ -433,6 +439,14 @@ class Coding:
             found.setdefault(each.parameters.model, []).append(each)
         return {name: tuple(answers) for name, answers in found.items()}
 
+    @cached_property
+    def unanswered(self) -> dict[str, int]:
+        """The batch requests that got no usable answer, by reason, in the order of
+        :data:`FAILURES`."""
+        failed = self.batch.failed if self.batch is not None else ()
+        reasons = Counter(failure.reason for failure in failed)
+        return {reason: reasons[reason] for reason in FAILURES if reasons[reason]}
+
     @property
     def expected_calls(self) -> int:
         """The answered calls that a ledger of this run holds: its answers, and the earlier
@@ -449,10 +463,32 @@ class Settings:
     answers: tuple[Response, ...]
 
 
-def served(answers: Iterable[Response]) -> Counter[str | None]:
-    """The names the server gave the model, each with its number of answers. An answer whose
-    server returned no name counts under ``None``."""
-    return Counter(each.model or None for each in answers)
+def served(answers: Iterable[Response]) -> dict[Code | None, int]:
+    """The names the server gave the model, as they are printed, each with its number of answers.
+    An answer whose server returned no name counts under ``None``."""
+    names: dict[Code | None, int] = {}
+    for name, count in Counter(each.model or None for each in answers).items():
+        shown = None if name is None else model_name(name)
+        names[shown] = names.get(shown, 0) + count
+    return names
+
+
+#: Why a batch's request got no usable answer, for one request and for several.
+FAILURES = {
+    "expired": ("expired", "expired"),
+    "errored": ("failed with an error", "failed with an error"),
+    "canceled": ("was canceled", "were canceled"),
+    "unexpected_answer": ("got something other than a message",) * 2,
+    "missing": ("was not in the results", "were not in the results"),
+}
+
+
+def failures(reasons: Mapping[str, int]) -> Line:
+    """The requests without a usable answer by reason: "2 expired and 1 was canceled"."""
+    return listed(
+        (f"{count:,} {FAILURES[reason][0 if count == 1 else 1]}",)
+        for reason, count in reasons.items()
+    )
 
 
 # Results in groups -----------------------------------------------------------------------------
@@ -614,7 +650,8 @@ class Tables:
             if group.first.design == "stratified":
                 keys.append(("strata", position))
         if records.ledger is not None:
-            keys.append(("calls", 0))
+            parts = math.ceil(len(records.ledger.by_model) / MOST_MODELS)
+            keys += [("calls", part) for part in range(parts)]
         self._numbers = {key: number for number, key in enumerate(keys, 1)}
 
     def __len__(self) -> int:

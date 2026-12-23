@@ -5,7 +5,7 @@ Each sentence is built from what the records hold. What they do not hold is neve
 coders worked independently, or that a sample was random), and what is missing is stated.
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, NamedTuple
 
 from reliacode._markup import LAMBDA, Code, Given, Line, Paragraph, Quoted, joined, line
@@ -30,6 +30,7 @@ from reliacode._methods_facts import (
     days,
     equals,
     exact,
+    failures,
     level,
     listed,
     many,
@@ -158,7 +159,7 @@ def _models(coding: Coding, tables: Tables) -> Line:
         return (f"{len(coding.models):,} models ({tables.every('settings')})",)
     shown = []
     for asked, answers in coding.models.items():
-        others = [name for name in _served_names(answers) if name not in (model_name(asked), None)]
+        others = [name for name in served(answers) if name not in (model_name(asked), None)]
         named: Line = ()
         if others:
             named = (", named ", *listed((name,) for name in others), " by the server")
@@ -168,18 +169,9 @@ def _models(coding: Coding, tables: Tables) -> Line:
     return ("The models ", *listed(shown))
 
 
-def _served_names(answers: Iterable[Response]) -> dict[Code | None, int]:
-    """The names the server gave the model, as they are printed, each with its answers."""
-    names: dict[Code | None, int] = {}
-    for name, count in served(answers).items():
-        shown = None if name is None else model_name(name)
-        names[shown] = names.get(shown, 0) + count
-    return names
-
-
 def _named(asked: str, answers: Sequence[Response], tables: Tables) -> Line:
     model = model_name(asked)
-    names = _served_names(answers)
+    names = served(answers)
     if set(names) == {model}:
         return (model,)
     if set(names) == {None}:
@@ -305,7 +297,7 @@ def _prompts(names: Names, coding: Coding, tables: Tables) -> Line:
     if len(prompts) == 1:
         return (" (prompt ", short_hash(prompts[0].hash), ")")
     if len(prompts) > MOST_VARIABLES:
-        return (f" (the prompts' hashes are in {tables.every('settings')})",)
+        return (f" (the prompts' hashes are in {tables.number('settings')})",)
     hashes = [
         (short_hash(prompt.hash), " for ", *names.variables(asked_for(prompt)))
         for prompt in prompts
@@ -332,35 +324,13 @@ def _batches(coding: Coding) -> list[Line]:
     return [(f"{which} came from {count} of {api}; {ended}, and {left}.",)]
 
 
-#: Why a batch's request got no usable answer, for one request and for several.
-FAILURES = {
-    "expired": ("expired", "expired"),
-    "errored": ("failed with an error", "failed with an error"),
-    "canceled": ("was canceled", "were canceled"),
-    "unexpected_answer": ("got something other than a message",) * 2,
-    "missing": ("was not in the results", "were not in the results"),
-}
-
-
-def unanswered(coding: Coding) -> dict[str, int]:
-    """The batch requests that got no usable answer, by reason."""
-    failed = coding.batch.failed if coding.batch is not None else ()
-    reasons = [failure.reason for failure in failed]
-    return {reason: reasons.count(reason) for reason in FAILURES if reason in reasons}
-
-
 def _unanswered(coding: Coding) -> list[Line]:
-    reasons = unanswered(coding)
-    if not reasons:
+    if not coding.unanswered:
         return []
-    every = sum(reasons.values())
-    shown = [
-        (f"{count:,} {FAILURES[reason][0 if count == 1 else 1]}",)
-        for reason, count in reasons.items()
-    ]
-    count = many(every, "request", "requests")
+    every = sum(coding.unanswered.values())
+    start = f"{many(every, 'request', 'requests')} got no usable answer: "
     asked = "The codes it asked for are" if every == 1 else "The codes they asked for are"
-    return [(f"{count} got no usable answer: ", *listed(shown), f". {asked} not counted here.")]
+    return [(start, *failures(coding.unanswered), f". {asked} not counted here.")]
 
 
 def _checked(records: Records, coding: Coding) -> Line:
@@ -393,7 +363,7 @@ def _calls(records: Records, ledger: LedgerSummary, tables: Tables) -> Line:
     names = records.names
     if ledger.first_at is None or ledger.last_at is None:
         return ("The codes come from ", *_codebook(names), ".")
-    models: Line = (f"{len(ledger.by_model):,} models ({tables.number('calls')})",)
+    models: Line = (f"{len(ledger.by_model):,} models ({tables.every('calls')})",)
     if len(ledger.by_model) <= MOST_VARIABLES:
         models = listed(_called(name, ledger) for name in ledger.by_model)
     when = f" {days(ledger.first_at, ledger.last_at)} (UTC), for "
