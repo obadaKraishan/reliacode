@@ -13,6 +13,7 @@ from methods_case import (
     SEVERITY,
     Server,
     answer,
+    many_variables,
     study,
     with_answers,
     with_settings,
@@ -269,6 +270,8 @@ def test_a_count_for_each_variable() -> None:
     assert shown(NAMES.each({"form_2": 6, "tone": 0})) == '6 for "Form" (form_2) and 0 for "tone"'
     many = {f"v{n}": n for n in range(6)}
     assert shown(NAMES.each(many)) == "0 to 5, depending on the variable"
+    five = facts.Names(many_variables(5), "comments").each({f"v{n}": n for n in range(5)})
+    assert shown(five) == '0 for "V0", 1 for "V1", 2 for "V2", 3 for "V3" and 4 for "V4"'
 
 
 def test_a_count_for_each_variable_that_says_what_is_counted() -> None:
@@ -467,6 +470,10 @@ def test_prevalence_results_made_in_the_same_way_make_one_group() -> None:
     # No gold coder coded severity, so its shares are not defined.
     assert first.defined == (tuned,)
     assert first.few == (("tone", "positive"), ("tone", "neutral"), ("tone", "negative"))
+    # Two weights make two groups, for different variables too.
+    for one, other in ((None, 1), (0.5, 1)):
+        pair = [result(model_weight=one), result("severity", model_weight=other)]
+        assert len(facts.estimates(pair)) == 2
 
 
 def records(**inputs: object) -> facts.Records:
@@ -503,6 +510,8 @@ def test_a_run_is_scripted_when_every_answer_is() -> None:
     fake = with_settings(run, endpoint="fake")
     assert not records().scripted and not records(coding=facts.Coding.of(run)).scripted
     assert records(coding=facts.Coding.of(fake)).scripted
+    single = fake.model_copy(update={"results": fake.results[:1]})
+    assert records(coding=facts.Coding.of(single)).scripted
     empty = run.model_copy(update={"results": ()})
     assert not records(coding=facts.Coding.of(empty)).scripted
     one = with_answers(

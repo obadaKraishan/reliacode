@@ -147,6 +147,8 @@ def test_code_is_fenced_by_more_backticks_than_it_holds() -> None:
     assert paragraph(Code("a_b"))[0] == "`a_b`"
     assert paragraph(Code("a `b` c"))[0] == "``a `b` c``"
     assert paragraph(Code("`a`"))[0] == "`` `a` ``"
+    assert paragraph(Code("`a"))[0] == "`` `a ``"
+    assert paragraph(Code("a`"))[0] == "`` a` ``"
     assert paragraph(Code("a ``` b"))[0] == "````a ``` b````"
 
 
@@ -232,6 +234,11 @@ def test_long_words_of_code_may_break_and_short_ones_may_not() -> None:
     )
     narrow = latex([table(((Code("pejorative_for_speech"),),))])
     assert r"\texttt{pejorative\_\allowbreak{}for\_\allowbreak{}speech}" in narrow
+    # In a sentence, 24 letters stay together, as a word and as a part of one.
+    word = "abcdefghijklmnopqrstuvwx"
+    assert word in latex([Paragraph((Code(word),))])
+    assert word + "y" not in latex([Paragraph((Code(word + "y"),))])
+    assert rf"y-\allowbreak{{}}{word}" in latex([Paragraph((Code(f"y-{word}"),))])
 
 
 def test_a_listing_keeps_its_lines_and_spaces() -> None:

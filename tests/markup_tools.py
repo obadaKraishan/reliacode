@@ -127,7 +127,8 @@ _MATH = {r"$\lambda$": "\u03bb", r"$\dagger$": "\u2020", "$-$": "-"}
 
 def words_of_latex(source: str) -> list[str]:
     """The words of a document in LaTeX. It also checks that braces and environments are closed,
-    that every command is on the list, and that every row of a table has all its cells."""
+    that every command is on the list, that every row of a table has all its cells, and that the
+    columns of a table fill the line."""
     seen: list[str] = []
     open_groups = 0
     environments: list[str] = []
@@ -156,6 +157,11 @@ def words_of_latex(source: str) -> list[str]:
                 if environment == "longtable":
                     layout, at = _argument(source, at)
                     columns = layout.count("p{")
+                    widths = [float(each) for each in re.findall(r"dimexpr (\S+)\\line", layout)]
+                    assert len(widths) == columns and min(widths) >= 0.1, layout
+                    assert abs(sum(widths) - 1) < 0.02, (
+                        f"the columns do not fill the line: {layout}"
+                    )
             elif name in _SIGNS:
                 assert source[at : at + 2] == "{}", rest[:40]
                 seen.append(_SIGNS[name])

@@ -592,6 +592,13 @@ def test_the_estimates_of_several_variables() -> None:
     assert "so its intervals may cover less than 90%." in source
 
 
+def test_an_effective_number_near_zero_is_not_rounded_onto_it() -> None:
+    result = study().prevalence
+    first = result.categories[0].model_copy(update={"effective_gold_units": 0.3})
+    changed = result.model_copy(update={"categories": (first, *result.categories[1:])})
+    assert table_of("Estimated share", prevalence=changed).rows[0][-1] == "below 1"
+
+
 def test_a_simple_sample_needs_no_strata() -> None:
     source = supplement_of(YES_NO, prevalence=estimated(YES_NO))
     assert "Strata" not in source and "Fisch" not in source and "\u2020" not in source

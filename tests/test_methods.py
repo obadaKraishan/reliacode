@@ -2,6 +2,7 @@
 formats, which must say the same words. The figures come from the invented study in
 methods_case.py."""
 
+import json
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,6 +15,7 @@ from methods_case import (
     CODEBOOK,
     FORM,
     NEWS,
+    PARAMETERS,
     PRICES,
     SEVERITY,
     START,
@@ -122,6 +124,11 @@ def served_as(*names: str | None) -> CodingRun:
             "unnamed in 1, coded 2,000",
         ),
         (
+            ["a", "b", "c", "d", "e"],
+            "The model `example-model`, which the server named `a` in 2,027 answers, `b` in 1, `c` "
+            "in 1, `d` in 1 and `e` in 1, coded 2,000",
+        ),
+        (
             ["a", "b", "c", "d", "e", "f"],
             "The model `example-model`, which the server gave 6 names (Table S1), coded 2,000",
         ),
@@ -150,13 +157,19 @@ def test_several_models_in_one_run() -> None:
         "The models `b` (1 answer) and `example-model` (2,030 answers, named "
         "`example-model-2026-10` by the server) coded 2,000 comments"
     )
-    many = with_answers(
-        study().run,
-        lambda number, each: {
-            "parameters": each.parameters.model_copy(update={"model": f"m{number % 6}"})
-        },
-    )
-    assert text_of(run=many).startswith("6 models (Tables S1 to S6) coded 2,000 comments")
+
+    def several(count: int) -> str:
+        changed = with_answers(
+            study().run,
+            lambda number, each: {
+                "parameters": each.parameters.model_copy(update={"model": f"m{number % count}"}),
+                "model": f"m{number % count}",
+            },
+        )
+        return text_of(run=changed)
+
+    assert several(5).startswith("The models `m0` (407 answers), `m1` (406 answers), `m2` (406")
+    assert several(6).startswith("6 models (Tables S1 to S6) coded 2,000 comments")
 
 
 def test_the_variables_that_were_coded_and_the_codebook() -> None:
@@ -222,11 +235,15 @@ def test_one_request_for_each_variable() -> None:
 
 
 def test_the_hashes_of_more_than_five_prompts_are_in_the_table() -> None:
-    codebook = many_variables(6)
-    run = small(['{"code": "a"}'] * 6, codebook, recipe="per_variable", texts=["One."])
-    text = text_of(codebook, run=run)
-    assert "a JSON Schema for the answer (the prompts' hashes are in Table S1)." in text
-    assert "sha256:" not in text.replace(codebook.content_hash()[:19], "")
+    def prompts(count: int) -> str:
+        codebook = many_variables(count)
+        answers = ['{"code": "a"}'] * count
+        run = small(answers, codebook, recipe="per_variable", texts=["One."])
+        return text_of(codebook, run=run).replace(codebook.content_hash()[:19], "")
+
+    assert "a JSON Schema for the answer (the prompts' hashes are in Table S1)." in prompts(6)
+    assert "sha256:" not in prompts(6)
+    assert prompts(5).count("sha256:") == 5
 
 
 @pytest.mark.parametrize(
@@ -284,6 +301,11 @@ def test_a_long_setting_is_left_to_the_supplement() -> None:
     text = text_of(run=with_settings(study().run, extra_body=fields))
     assert "and the extra request fields given in the supplement (prompt" in text
     assert "xxx" not in text
+    for letters, named in ((70, True), (71, False)):  # 80 and 81 characters with the rest
+        fields = {"fi": "x" * letters}
+        assert len(json.dumps(fields)) == letters + 10
+        text = text_of(run=with_settings(study().run, extra_body=fields))
+        assert (f'the extra request field `{{"fi": "{"x" * letters}"}}`' in text) is named
 
 
 def test_settings_that_differ_between_requests_are_named_and_left_to_the_tables() -> None:
@@ -389,9 +411,10 @@ def test_a_test_backend_is_said_to_be_no_model() -> None:
     )
 
 
-def test_answers_from_a_test_backend_among_others_are_counted() -> None:
+@pytest.mark.parametrize("endpoint", [PARAMETERS.endpoint, "my-server"])
+def test_answers_from_a_test_backend_among_others_are_counted(endpoint: str) -> None:
     def fake(number: int, each: Response) -> dict[str, object]:
-        changed = {"endpoint": "fake"} if number < 2 else {}
+        changed = {"endpoint": "fake" if number < 2 else endpoint}
         return {"parameters": each.parameters.model_copy(update=changed)}
 
     text = text_of(run=with_answers(study().run, fake))
@@ -596,8 +619,16 @@ def test_the_models_of_a_ledger() -> None:
         "went to `example-model` (8 calls, named `example-model-2026-10` by the server) and `b` "
         "(2 calls) on 2 December"
     ) in called({n: {"model_requested": "b", "model_returned": "b"} for n in (8, 9)})
-    six = {n: {"model_requested": f"m{n}"} for n in range(5)}
+    five, six = ({n: {"model_requested": f"m{n}"} for n in range(count)} for count in (4, 5))
+    assert "The calls went to `m0` (1 call, named" in called(five)
     assert "The calls went to 6 models (Tables S2 and S3) on 2 December" in called(six)
+
+
+def test_a_ledger_of_failed_calls_has_no_answers_whose_model_could_be_named() -> None:
+    failed = [line for line in study().entries if line.outcome == "failed"]
+    text = text_of(ledger=summarize(failed, PRICES))
+    assert text.startswith("The calls went to `example-model` on 2 December 2026 (UTC), for the 2")
+    assert "The coding took 2 calls. None of them has token counts, so no tokens or cost" in text
 
 
 def test_a_ledger_for_some_of_the_variables() -> None:
@@ -667,6 +698,10 @@ def test_coders_are_named_and_the_model_comes_last() -> None:
     three = {"coders": ("anna", "ben", "model")}
     assert paragraph_of(1, reliability=agree(**three)).startswith(
         "Agreement among anna, ben and the model was Krippendorff's alpha = 0.50 for"
+    )
+    six = {"coders": tuple("abcdef")}
+    assert paragraph_of(1, reliability=agree(**six)).startswith(
+        "Agreement among a, b, c, d, e and f was Krippendorff's alpha = 0.50 for"
     )
     seven = {"coders": tuple("abcdefg")}
     assert paragraph_of(1, reliability=agree(**seven)).startswith(
@@ -763,6 +798,8 @@ def test_an_undefined_alpha_is_said_to_be_not_defined() -> None:
     assert paragraph_of(1, many, reliability=undefined[:2]).endswith(
         'and "V1" (nominal; 97% agreement; 200 comments); the reasons are in the supplement.'
     )
+    five = paragraph_of(1, many, reliability=undefined[:5])
+    assert five.count("(nominal; 97% agreement; 200 comments)") == 5
     assert paragraph_of(1, many, reliability=undefined) == (
         "Krippendorff's alpha between anna and ben is not defined for 6 variables (Table S2); the "
         "reasons are in the supplement."
@@ -789,6 +826,13 @@ def test_a_variable_with_nothing_to_compare_is_named_with_the_reason() -> None:
         'No agreement among anna, ben and carl is reported for "tone": none of the comments has '
         'codes for it from two of them. No agreement is reported for "severity": none of the '
         "comments has codes for it from two coders."
+    )
+    nobody = codebook_reliability(codebook, coded(codebook, tone={"a": ["neutral"]}), resamples=0)
+    assert nobody.variable("severity").coders == ()
+    assert paragraph_of(1, codebook, reliability=nobody) == (
+        'No agreement is reported for "tone": none of the comments has codes for it from two '
+        'coders. No agreement is reported for "severity": none of the comments has codes for it '
+        "from two coders."
     )
     pair = codebook_reliability(codebook, codes, coders=["anna", "ben"], resamples=0)
     assert paragraph_of(1, codebook, reliability=pair) == (
@@ -975,6 +1019,9 @@ def test_how_the_gold_codes_were_settled() -> None:
         'was: "both". Where the gold coders differ (2 comments), each code counts as the share of '
         "the coders who gave it. The weight"
     ) in shares(gold=both, gold_rule="both", values=differ)
+    assert "The gold codes are those of a, b, c, d, e and f; none of" in shares(
+        gold=tuple("abcdef")
+    )
     seven = tuple(f"coder {number}" for number in range(7))
     assert "The gold codes are those of 7 coders (Table S2); none of" in shares(gold=seven)
 
@@ -1083,6 +1130,8 @@ def test_counts_for_many_variables_are_given_as_a_range() -> None:
         "depending on the variable) was estimated by"
     )
     assert "from the model (0 to 5, depending on the variable). The 95%" in text
+    five = shares(many_variables(5))
+    assert five.startswith('The share of each code of "V0", "V1", "V2", "V3" and "V4" among the 60')
 
 
 def test_strata_that_differ_by_variable() -> None:
@@ -1112,6 +1161,14 @@ def test_each_result_gets_its_sentences_and_none_is_said_twice() -> None:
     given = estimated(YES_NO, model_weight=1).variables[0]
     three = paragraph_of(1, YES_NO, prevalence=[shared, agreed, given])
     assert "Tables S2, S4 and S6 give each estimate" in three
+
+
+def test_a_tuned_and_a_given_weight_are_not_mixed_up() -> None:
+    tuned = estimated(TWO).variable("v0")
+    text = paragraph_of(1, TWO, prevalence=[tuned, estimated(TWO, model_weight=0.5).variable("v1")])
+    first, second = text.split('The share of each code of "V1"')
+    assert "was tuned for each code." in first and "set to" not in first
+    assert "was set to 0.50 for every code." in second and "tuned" not in second
 
 
 def test_the_model_can_have_another_name() -> None:

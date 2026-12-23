@@ -4,6 +4,7 @@ write, and the method that saves the files."""
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from methods_case import (
     CODEBOOK,
@@ -20,7 +21,7 @@ from methods_case import (
     with_answers,
     written,
 )
-from reliacode import Codebook, FakeBackend, summarize
+from reliacode import Codebook, FakeBackend, MethodsText, summarize
 
 # What the author still has to write ------------------------------------------------------------
 
@@ -172,6 +173,14 @@ def test_another_ending_is_refused_before_anything_is_written(name: str, tmp_pat
             made.save(*files)
         assert str(e.value).startswith(f'{what} is "')
     assert not list(tmp_path.iterdir())
+
+
+def test_the_texts_cannot_be_changed_or_given_other_fields() -> None:
+    made = written(run=small([answer("none")] * 2))
+    with pytest.raises(ValidationError, match="frozen"):
+        made.text_markdown = "Another text."
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        MethodsText(**made.model_dump(), title="Another field.")
 
 
 def test_the_text_and_the_supplement_need_two_files(tmp_path: Path) -> None:
