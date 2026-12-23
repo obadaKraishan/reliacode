@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import reliacode
-from helpers import AGREEMENT, EXAMPLES, FakeBatchAPI, FakeClock, one_variable
+from helpers import AGREEMENT, EXAMPLES, FakeBatchAPI, FakeClock, matrix_rows, one_variable
 from markup_tools import same_words
 from methods_case import (
     CODEBOOK,
@@ -27,6 +27,7 @@ from reliacode import (
     AnthropicBackend,
     BatchRun,
     Codebook,
+    Codes,
     CodingRun,
     FakeBackend,
     Ledger,
@@ -36,15 +37,19 @@ from reliacode import (
     PriceTable,
     Response,
     Rule,
+    VariableReliability,
     code,
     code_in_batches,
+    codebook_reliability,
     load_codebook,
     parse_codebook,
+    read_codes,
     read_ledger,
     summarize,
 )
 from reliacode._methods_facts import Coding
 from reliacode.methods import methods_text
+from reliacode.reliability import METHOD, Agreement, Interval
 
 NEWS = load_codebook(EXAMPLES / "news_frames.yaml")
 TITLE = '"Incivility in reader comments (example)" (version 0.1, sha256:0a56109f1da2)'
@@ -68,6 +73,16 @@ def small(
     settings.setdefault("texts", {"t1": "One.", "t2": "Two."})
     settings.setdefault("recipe", "per_unit")
     return code(codebook, backend=backend or Server(answers), **settings)
+
+
+def many_variables(count: int) -> Codebook:
+    """A codebook with the variables v0, v1 and so on, labeled "V0", "V1" and so on."""
+    lines = ["name: many", "variables:"]
+    for number in range(count):
+        lines += [f"  - name: v{number}", f"    label: V{number}", "    definition: Invented."]
+        lines += ["    categories:"]
+        lines += [f"      - {{code: {code}, definition: Invented.}}" for code in ("a", "b")]
+    return parse_codebook("\n".join(lines))
 
 
 # The coding ------------------------------------------------------------------------------------
@@ -225,11 +240,7 @@ def test_one_request_for_each_variable() -> None:
 
 
 def test_the_hashes_of_more_than_five_prompts_are_in_the_table() -> None:
-    lines = ["name: many", "variables:"]
-    for number in range(6):
-        lines += [f"  - name: v{number}", "    definition: Invented.", "    categories:"]
-        lines += [f"      - {{code: {code}, definition: Invented.}}" for code in ("a", "b")]
-    codebook = parse_codebook("\n".join(lines))
+    codebook = many_variables(6)
     run = small(['{"code": "a"}'] * 6, codebook, recipe="per_variable", texts=["One."])
     text = text_of(codebook, run=run)
     assert "a JSON Schema for the answer (the prompts' hashes are in Table S1)." in text
@@ -597,7 +608,7 @@ def test_calls_without_any_token_counts() -> None:
     lines = [line.model_copy(update=NO_TOKENS) for line in study().entries]
     expected = "None of them has token counts, so no tokens or cost are reported."
     text = text_of(run=study().run, ledger=summarize(lines, PRICES))
-    assert f"The coding took 2,033 calls. {expected} Computed" in text
+    assert f"The coding took 2,033 calls. {expected}\n" in text
     one = text_of(ledger=summarize(lines[-1:]))
     assert "The coding took 1 call. It has no token counts, so no tokens or cost are" in one
 
@@ -644,7 +655,8 @@ def test_a_ledger_alone() -> None:
         "between 2 and 4 December 2026 (UTC), for the 2 variables of the codebook "
         f"{TITLE}. {TOOK}, and cost 1.01 USD at the prices read on 19 November 2026. The tokens "
         "and the cost leave out 2 failed calls, which could not be counted. The model's settings "
-        f"were not given. Reported with reliacode {reliacode.__version__}."
+        "were not given.\n\nNo agreement with human coders is reported. Reported with reliacode "
+        f"{reliacode.__version__}."
     )
 
 
@@ -680,7 +692,7 @@ def test_an_empty_ledger() -> None:
     empty = summarize([])
     assert text_of(ledger=empty).startswith(
         f"The codes come from the codebook {TITLE}. The ledger holds no calls. The model's "
-        "settings were not given. Reported with"
+        "settings were not given.\n\nNo agreement with human coders is reported. Reported with"
     )
     assert "no code is missing. The ledger holds no calls." in text_of(
         run=small([answer("none")] * 2), ledger=empty
@@ -694,8 +706,225 @@ def test_a_run_without_results() -> None:
     )
 
 
+# The agreement ---------------------------------------------------------------------------------
+
+
+def paragraph_of(number: int, codebook: Codebook = CODEBOOK, **inputs: object) -> str:
+    """One paragraph of the text, without the closing sentence."""
+    text = re.sub(r" (Computed|Reported) with reliacode .*\Z", "", text_of(codebook, **inputs))
+    return text.split("\n\n")[number]
+
+
+def agree(value: float | None = 0.5, **changes: object) -> VariableReliability:
+    """The study's agreement of anna and ben, with another alpha and other fields."""
+    fields = {name: changes.pop(name) for name in list(changes) if name in Agreement.model_fields}
+    alpha = study().coders.alpha.model_copy(update={"value": value, **fields})
+    return study().coders.model_copy(update={"alpha": alpha, **changes})
+
+
+def coded(codebook: Codebook, **values: dict[str, list[str | None]]) -> Codes:
+    """Codes of units 1, 2, 3 and so on: for each variable, each coder's values."""
+    rows = [row for name, matrix in values.items() for row in matrix_rows(name, matrix)]
+    return read_codes(codebook, rows)
+
+
+def test_the_agreement_paragraph() -> None:
+    of = study()
+    inputs = {"run": of.run, "ledger": of.ledger, "reliability": [of.coders, of.model]}
+    assert paragraph_of(1, **inputs) == (
+        "Agreement between anna and ben was Krippendorff's alpha = 0.94 for \"Main form of "
+        'incivility" (nominal; 95% CI [0.90, 0.98]; 97% agreement; 200 comments). Agreement '
+        'between anna and the model was Krippendorff\'s alpha = 0.84 for "Main form of incivility" '
+        "(nominal; 95% CI [0.76, 0.91]; 91% agreement; 200 comments). The intervals are percentile "
+        "bootstrap intervals over comments (2,000 resamples, seed 20261224). No agreement is "
+        'reported for "Severity".'
+    )
+    # The words that name the method are the ones every result records.
+    assert METHOD == of.coders.method == "percentile bootstrap over units"
+
+
+def test_without_agreement_figures_a_coding_says_so() -> None:
+    none = "No agreement with human coders is reported."
+    assert paragraph_of(1, run=study().run) == none
+    assert paragraph_of(1, ledger=study().ledger) == none
+
+
+def test_agreement_alone() -> None:
+    of = study()
+    assert text_of(reliability=of.coders) == (
+        f"The codes come from the codebook {TITLE}.\n\nAgreement between anna and ben was "
+        'Krippendorff\'s alpha = 0.94 for "Main form of incivility" (nominal; 95% CI [0.90, 0.98]; '
+        "97% agreement; 200 comments). The interval is a percentile bootstrap interval over "
+        "comments (2,000 resamples, seed 20261224). Computed with reliacode 0.1.0."
+    )
+
+
+def test_coders_are_named_and_the_model_comes_last() -> None:
+    three = {"coders": ("anna", "ben", "model")}
+    assert paragraph_of(1, reliability=agree(**three)).startswith(
+        "Agreement among anna, ben and the model was Krippendorff's alpha = 0.50 for"
+    )
+    seven = {"coders": tuple("abcdefg")}
+    assert paragraph_of(1, reliability=agree(**seven)).startswith(
+        "Agreement among 7 coders (Table S2) was Krippendorff's alpha = 0.50 for"
+    )
+    seven = {"coders": (*"abcdef", "model")}
+    assert paragraph_of(1, reliability=agree(**seven)).startswith(
+        "Agreement among 7 coders, the model included (Table S2) was Krippendorff's alpha"
+    )
+
+
+def test_agreement_without_the_model_is_not_passed_off_as_a_check_of_it() -> None:
+    of = study()
+    none = "None of these coders is recorded as the model."
+    assert none in paragraph_of(1, run=of.run, reliability=of.coders)
+    assert none in paragraph_of(1, ledger=of.ledger, reliability=of.coders)
+    assert none not in paragraph_of(1, run=of.run, reliability=[of.coders, of.model])
+    assert none not in paragraph_of(1, reliability=of.coders)
+
+
+def test_up_to_five_variables_get_their_figures() -> None:
+    codebook = many_variables(5)
+    shares = {"codebook_hash": codebook.content_hash()}
+    results = [agree(number / 10, variable=f"v{number}", **shares) for number in range(5)]
+    rest = "(nominal; 95% CI [0.90, 0.98]; 97% agreement; 200 comments)"
+    assert paragraph_of(1, codebook, reliability=results).startswith(
+        f'Agreement between anna and ben was Krippendorff\'s alpha = 0.00 for "V0" {rest}, 0.10 '
+        f'for "V1" {rest}, 0.20 for "V2" {rest}, 0.30 for "V3" {rest} and 0.40 for "V4" {rest}. '
+        "The intervals are percentile bootstrap intervals over comments"
+    )
+
+
+def test_more_variables_get_the_range_with_the_lowest_and_the_highest() -> None:
+    codebook = many_variables(6)
+    shares = {"codebook_hash": codebook.content_hash()}
+    values = [0.5, 0.31, -0.2, 0.997, 0.6, 0.7]
+    results = [agree(value, variable=f"v{n}", **shares) for n, value in enumerate(values)]
+    rest = "(nominal; 95% CI [0.90, 0.98]; 97% agreement; 200 comments)"
+    assert paragraph_of(1, codebook, reliability=results).startswith(
+        f'Agreement between anna and ben was Krippendorff\'s alpha from -0.20 for "V2" {rest} to '
+        f'above 0.99 for "V3" {rest}, over 6 variables (Table S2). The intervals are'
+    )
+    results = [agree(1.0, variable=f"v{number}", **shares) for number in range(6)]
+    assert paragraph_of(1, codebook, reliability=results).startswith(
+        "Agreement between anna and ben was Krippendorff's alpha = 1.00 for each of 6 variables "
+        "(Table S2). The intervals are"
+    )
+
+
+def test_a_figure_near_its_bound_is_not_rounded_onto_it() -> None:
+    result = agree(
+        0.997,
+        percent_agreement=99.8,
+        interval=Interval(low=0.99, high=0.9999, confidence=0.9, defined_resamples=2000),
+    )
+    assert paragraph_of(1, reliability=result).startswith(
+        "Agreement between anna and ben was Krippendorff's alpha above 0.99 for \"Main form of "
+        'incivility" (nominal; 90% CI [0.99, above 0.99]; above 99% agreement; 200 comments).'
+    )
+
+
+def test_a_percent_agreement_that_is_not_known_is_never_a_number() -> None:
+    # reliacode always records one with an alpha, but the field allows for none.
+    assert '"Main form of incivility" (nominal; 95% CI [0.90, 0.98]; 200 comments).' in text_of(
+        reliability=agree(0.5, percent_agreement=None)
+    )
+
+
+def test_agreement_without_an_interval() -> None:
+    codebook = parse_codebook(AGREEMENT)
+    values = {"anna": ["positive", "neutral", "negative"], "ben": ["positive", "neutral", None]}
+    codes = coded(codebook, tone=values)
+    result = codebook_reliability(codebook, codes, variables="tone", resamples=0)
+    assert paragraph_of(1, codebook, reliability=result) == (
+        'Agreement between anna and ben was Krippendorff\'s alpha = 1.00 for "tone" (nominal; no '
+        "interval; 100% agreement; 2 comments)."
+    )
+
+
+def test_an_undefined_alpha_is_said_to_be_not_defined() -> None:
+    codebook = parse_codebook(AGREEMENT)
+    codes = coded(
+        codebook,
+        tone={"anna": ["neutral"] * 3, "ben": ["neutral"] * 3},
+        severity={"anna": ["none", "mild", "mild"], "ben": ["none", "mild", "strong"]},
+    )
+    results = codebook_reliability(codebook, codes, seed=1, resamples=0)
+    assert results.variable("tone").alpha.value is None
+    assert paragraph_of(1, codebook, reliability=results) == (
+        'Agreement between anna and ben was Krippendorff\'s alpha = 0.78 for "severity" (ordinal; '
+        "no interval; 67% agreement; 3 comments). Krippendorff's alpha between anna and ben is not "
+        'defined for "tone" (nominal; 100% agreement; 3 comments); the reason is in the supplement.'
+    )
+    many = many_variables(6)
+    shares = {"codebook_hash": many.content_hash(), "interval": None}
+    undefined = [agree(None, variable=f"v{number}", **shares) for number in range(6)]
+    assert paragraph_of(1, many, reliability=undefined[:2]).endswith(
+        'and "V1" (nominal; 97% agreement; 200 comments); the reasons are in the supplement.'
+    )
+    assert paragraph_of(1, many, reliability=undefined) == (
+        "Krippendorff's alpha between anna and ben is not defined for 6 variables (Table S2); the "
+        "reasons are in the supplement."
+    )
+
+
+def test_intervals_made_in_different_ways_are_left_to_the_supplement() -> None:
+    results = [study().coders, study().model.model_copy(update={"seed": 5})]
+    assert paragraph_of(1, reliability=results).endswith(
+        "The intervals are percentile bootstrap intervals over comments; the supplement gives the "
+        "resamples and the seed of each."
+    )
+
+
+def test_a_variable_with_nothing_to_compare_is_named_with_the_reason() -> None:
+    codebook = parse_codebook(AGREEMENT)
+    codes = coded(
+        codebook,
+        tone={"anna": ["neutral", None], "ben": [None, "neutral"], "carl": [None, None]},
+        severity={"anna": ["none", "mild"]},
+    )
+    both = codebook_reliability(codebook, codes, resamples=0)
+    assert paragraph_of(1, codebook, reliability=both) == (
+        'No agreement among anna, ben and carl is reported for "tone": none of the comments has '
+        'codes for it from two of them. No agreement is reported for "severity": none of the '
+        "comments has codes for it from two coders."
+    )
+    pair = codebook_reliability(codebook, codes, coders=["anna", "ben"], resamples=0)
+    assert paragraph_of(1, codebook, reliability=pair) == (
+        'No agreement between anna and ben is reported for "tone" and "severity": none of the '
+        "comments has codes for them from both."
+    )
+
+
+def test_each_coded_variable_without_figures_is_named() -> None:
+    codebook = many_variables(7)
+    backend = Server(["{" + ", ".join(f'"v{n}": "a"' for n in range(7)) + "}"] * 2)
+    run = small([], codebook, backend=backend)
+    shares = {"codebook_hash": codebook.content_hash(), "coders": ("anna", "model")}
+    text = paragraph_of(1, codebook, run=run, reliability=agree(variable="v3", **shares))
+    assert text.endswith('No agreement is reported for "V0", "V1", "V2", "V4", "V5" and "V6".')
+
+
+def test_a_result_given_twice_is_reported_once() -> None:
+    codebook = parse_codebook(AGREEMENT)
+    codes = coded(codebook, tone={"anna": ["positive", "neutral"], "ben": ["positive", "neutral"]})
+    every = codebook_reliability(codebook, codes, resamples=0)
+    once = text_of(codebook, reliability=every)
+    assert text_of(codebook, reliability=[every, every.variable("tone")]) == once
+    assert text_of(codebook, reliability=(every, every)) == once
+
+
+def test_records_of_several_versions_name_each() -> None:
+    of = study()
+    newer = of.coders.model_copy(update={"reliacode_version": "0.1.1"})
+    assert text_of(run=of.run, reliability=[newer, of.model]).endswith(
+        "Computed with reliacode 0.1.0 (coding, agreement) and 0.1.1 (agreement)."
+    )
+
+
 def test_the_text_never_speaks_for_its_authors() -> None:
-    for inputs in ({"run": study().run}, {"ledger": study().ledger}):
+    of = study()
+    for inputs in ({"run": of.run, "reliability": [of.coders, of.model]}, {"ledger": of.ledger}):
         assert not re.search(r"\b(we|I|our|us)\b", text_of(**inputs), re.IGNORECASE)
 
 
@@ -727,6 +956,12 @@ def test_a_codebook_and_something_to_write_from_are_needed() -> None:
             'ledger=ledger.summary(), or, for a ledger file, ledger=summarize(read_ledger("ledger.'
             'jsonl"), prices).',
         ),
+        (
+            {"reliability": 0.94},
+            "reliability should be a result of reliacode.variable_reliability() or "
+            "reliacode.codebook_reliability(), or a list of them, but it is the number 0.94.",
+        ),
+        ({"reliability": [None]}, "or a list of them, but one of them is empty."),
         ({"units": 3}, 'such as units="comments", but it is the number 3.'),
     ],
 )
@@ -750,7 +985,7 @@ def test_units_should_stand_on_one_line(units: str) -> None:
 
 def test_a_record_is_never_printed_in_a_message() -> None:
     of = study()
-    for name, wrong in (("run", of.coders), ("ledger", of.run)):
+    for name, wrong in (("run", of.coders), ("ledger", of.run), ("reliability", of.run)):
         with pytest.raises(TypeError) as caught:
             methods_text(CODEBOOK, **{name: wrong})
         assert f"an object of the type {type(wrong).__name__}" in str(caught.value)
@@ -763,11 +998,22 @@ def test_a_ledger_instead_of_its_summary(tmp_path: Path) -> None:
         methods_text(CODEBOOK, ledger=ledger)  # type: ignore[arg-type]
 
 
-def test_a_run_of_another_codebook() -> None:
+@pytest.mark.parametrize(
+    ("name", "what"),
+    [
+        ("run", "The run"),
+        (
+            "reliability",
+            'The agreement result for "incivility_form" (coders: "anna" and "ben")',
+        ),
+    ],
+)
+def test_a_record_of_another_codebook_is_named(name: str, what: str) -> None:
+    given = {"run": study().run, "reliability": [study().coders]}
     with pytest.raises(ValueError) as caught:
-        methods_text(OTHER, run=study().run)
+        methods_text(OTHER, **{name: given[name]})
     assert str(caught.value) == (
-        f"The run was made with another codebook ({CODEBOOK.content_hash()}) than the one given "
+        f"{what} was made with another codebook ({CODEBOOK.content_hash()}) than the one given "
         f"({OTHER.content_hash()}). Give the codebook it was made with, or make it again with this "
         "one."
     )

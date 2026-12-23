@@ -30,6 +30,9 @@ from reliacode.reliability import MODEL_CODER, Interval, VariableReliability
 #: How many variables get their figures in the text, and how many other things it lists one by
 #: one. Above it, the text gives the range or the number, and points to a table.
 MOST_VARIABLES = 5
+#: How many coders the text names, and how many columns a table of their shares has. The shares of
+#: more coders than this go to another table.
+MOST_CODERS = 6
 #: The endpoint a :class:`~reliacode.FakeBackend` records.
 TEST_ENDPOINT = "fake"
 
@@ -563,15 +566,23 @@ class Records:
             *(result.model for group in self.estimates for result in group.results),
         }
 
+    @cached_property
+    def computed_with(self) -> list[tuple[str, str]]:
+        """The version of reliacode behind each record, with the part of the text it is for."""
+        parts = []
+        if self.coding is not None:
+            parts.append(("coding", self.coding.run.reliacode_version))
+        compared = [each for comparison in self.comparisons for each in comparison.results]
+        parts += [("agreement", each.reliacode_version) for each in (*compared, *self.uncompared)]
+        shares = [each for group in self.estimates for each in group.results]
+        parts += [("prevalence", each.reliacode_version) for each in shares]
+        return parts
+
     @property
     def scripted(self) -> bool:
         """True when every answer of the run came from a test backend."""
         coding = self.coding
         return coding is not None and 0 < coding.scripted == len(coding.answers)
-
-
-#: A table of shares has a column for each coder. More coders than this go to another table.
-MOST_CODERS = 6
 
 
 class Tables:

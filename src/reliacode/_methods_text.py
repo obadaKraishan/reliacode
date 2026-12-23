@@ -10,18 +10,26 @@ from typing import Any, NamedTuple
 
 from reliacode._markup import Code, Given, Line, Paragraph, Quoted, joined, line
 from reliacode._methods_facts import (
+    MOST_CODERS,
     MOST_VARIABLES,
     TEST_ENDPOINT,
     Coding,
+    Comparison,
     Names,
     Records,
     Tables,
     address,
+    agreement,
     as_json,
     asked_for,
+    bootstrap,
+    coefficient,
+    comparisons,
     day,
     days,
+    equals,
     exact,
+    level,
     listed,
     many,
     model_name,
@@ -33,6 +41,7 @@ from reliacode._methods_facts import (
 )
 from reliacode.backends import RequestParameters, Response
 from reliacode.ledger import UNKNOWN_MODEL, LedgerSummary, Totals
+from reliacode.reliability import VariableReliability
 
 #: A setting written as JSON stands in the text up to this length, and else in the supplement.
 _LONGEST_SETTING = 80
@@ -40,14 +49,14 @@ _LONGEST_SETTING = 80
 
 def paragraphs(records: Records, tables: Tables) -> list[Paragraph]:
     """The text, with the version of reliacode at its end."""
-    written = [_coding(records, tables)]
+    parts = [_coding(records, tables), _agreement(records, tables)]
+    written = [sentences for sentences in parts if sentences]
     written[-1].append(_closing(records))
     return [Paragraph(joined(sentences)) for sentences in written]
 
 
 def _closing(records: Records) -> Line:
-    if records.coding is not None:
-        computed = [("coding", records.coding.run.reliacode_version)]
+    if computed := records.computed_with:
         return ("Computed with reliacode ", *versions(computed), ".")
     # A ledger's summary does not say which version recorded the calls.
     return ("Reported with reliacode ", Given(records.version), ".")
@@ -459,3 +468,122 @@ def _difference(records: Records, total: Totals) -> list[Line]:
             f"{many(expected, 'answer', 'answers')}, so these figures {but}.",
         )
     ]
+
+
+# Agreement -------------------------------------------------------------------------------------
+
+
+def _agreement(records: Records, tables: Tables) -> list[Line]:
+    """How far the coders agree on each variable, and which variables have no figures."""
+    names = records.names
+    with_model = records.coding is not None or records.ledger is not None
+    if not records.comparisons and not records.uncompared:
+        return [("No agreement with human coders is reported.",)] if with_model else []
+    sentences: list[Line] = []
+    for position, comparison in enumerate(records.comparisons):
+        sentences += _comparison(records, comparison, tables.number("agreement", position))
+    results = [result for comparison in records.comparisons for result in comparison.results]
+    sentences += _bootstrap(names, [each for each in results if each.alpha.interval is not None])
+    coders = {coder for comparison in records.comparisons for coder in comparison.coders}
+    if with_model and coders and not records.models & coders:
+        sentences.append(("None of these coders is recorded as the model.",))
+    sentences += [_nothing_to_compare(records, each) for each in comparisons(records.uncompared)]
+    given = {result.variable for result in (*results, *records.uncompared)}
+    if without := [name for name in records.coded if name not in given]:
+        sentences.append(("No agreement is reported for ", *names.variables(without), "."))
+    return sentences
+
+
+def _who(records: Records, coders: Sequence[str], table: str = "") -> Line:
+    """The coders compared, such as "between anna and ben", or their number when they are many."""
+    if len(coders) > MOST_CODERS:
+        model = ", the model included" if records.models & {*coders} else ""
+        return (f"among {len(coders):,} coders{model}{table and f' ({table})'}",)
+    between = "between " if len(coders) == 2 else "among "
+    return (between, *records.names.coders(coders, records.models))
+
+
+def _comparison(records: Records, comparison: Comparison, table: str) -> list[Line]:
+    """The agreement of one set of coders: a figure for each variable, or the range."""
+    names = records.names
+    who = _who(records, comparison.coders, table)
+    defined: list[tuple[float, VariableReliability]] = []
+    undefined: list[VariableReliability] = []
+    for result in comparison.results:
+        if result.alpha.value is None:
+            undefined.append(result)
+        else:
+            defined.append((result.alpha.value, result))
+    sentences: list[Line] = []
+    if defined:
+        figures = _figures(names, defined, table)
+        sentences.append(("Agreement ", *who, " was Krippendorff's alpha ", *figures, "."))
+    if undefined:
+        which: Line = (f"{len(undefined):,} variables ({table})",)
+        if len(undefined) <= MOST_VARIABLES:
+            which = listed(_about(names, each) for each in undefined)
+        reason = "; the reason is" if len(undefined) == 1 else "; the reasons are"
+        start = ("Krippendorff's alpha ", *who, " is not defined for ")
+        sentences.append((*start, *which, reason, " in the supplement."))
+    return sentences
+
+
+def _figures(
+    names: Names, defined: Sequence[tuple[float, VariableReliability]], table: str
+) -> Line:
+    """Alpha for each variable, or, when they are many, for the lowest and the highest."""
+    if len(defined) <= MOST_VARIABLES:
+        (value, result), *others = defined
+        shown = [(f"{equals(coefficient(value))} for ", *_about(names, result))]
+        shown += [(f"{coefficient(each)} for ", *_about(names, other)) for each, other in others]
+        return listed(shown)
+    low, lowest = min(defined, key=lambda each: each[0])
+    high, highest = max(defined, key=lambda each: each[0])
+    if low == high:
+        return (f"{equals(coefficient(low))} for each of {len(defined):,} variables ({table})",)
+    return (
+        *(f"from {coefficient(low)} for ", *_about(names, lowest)),
+        *(f" to {coefficient(high)} for ", *_about(names, highest)),
+        f", over {len(defined):,} variables ({table})",
+    )
+
+
+def _about(names: Names, result: VariableReliability) -> Line:
+    """The variable, with what its alpha is read against: the level of measurement, the interval,
+    the percent agreement and the units."""
+    alpha = result.alpha
+    parts: list[Line] = [(result.type,)]
+    if alpha.interval is not None:
+        shown = f"{level(alpha.interval.confidence)} CI {bootstrap(alpha.interval)}"
+        parts.append((shown,))
+    elif alpha.value is not None:
+        parts.append(("no interval",))
+    if alpha.percent_agreement is not None:
+        parts.append((f"{agreement(alpha.percent_agreement)} agreement",))
+    parts.append(names.count(alpha.units))
+    return (*names.variable(result.variable), " (", *joined(parts, "; "), ")")
+
+
+def _bootstrap(names: Names, results: Sequence[VariableReliability]) -> list[Line]:
+    """How the intervals were made."""
+    if not results:
+        return []
+    kind = "The intervals are percentile bootstrap intervals over "
+    if len(results) == 1:
+        kind = "The interval is a percentile bootstrap interval over "
+    ways = {(result.resamples, result.seed) for result in results}
+    if len(ways) > 1:
+        return [(kind, names.noun, "; the supplement gives the resamples and the seed of each.")]
+    ((resamples, seed),) = ways
+    return [(kind, names.noun, f" ({resamples:,} resamples, seed {seed}).")]
+
+
+def _nothing_to_compare(records: Records, comparison: Comparison) -> Line:
+    """The variables for which no unit has codes from two of the coders."""
+    names, coders = records.names, comparison.coders
+    who = (*_who(records, coders), " ") if len(coders) > 1 else ()
+    whose = {0: "two coders", 1: "two coders", 2: "both"}.get(len(coders), "two of them")
+    which = names.variables(each.variable for each in comparison.results)
+    them = "it" if len(comparison.results) == 1 else "them"
+    none = (": none of the ", names.noun, f" has codes for {them} from {whose}.")
+    return ("No agreement ", *who, "is reported for ", *which, *none)

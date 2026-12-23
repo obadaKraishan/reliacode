@@ -1,11 +1,11 @@
-"""A methods text from the records: what was coded, and how.
+"""A methods text from the records: what was coded, and how, and how far the coders agree.
 
 :func:`methods_text` reads what the other modules recorded and writes it as a short text.
 It computes nothing: every figure is a record's own, rounded for print. It claims nothing that no
 record holds, and it says what is missing.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict
 
@@ -16,6 +16,7 @@ from reliacode._methods_facts import (
     Records,
     Tables,
     as_json,
+    comparisons,
     words,
 )
 from reliacode._methods_text import paragraphs
@@ -24,6 +25,10 @@ from reliacode.codebook import Codebook
 from reliacode.coding import CodingRun
 from reliacode.errors import describe
 from reliacode.ledger import UNKNOWN_MODEL, Ledger, LedgerSummary
+from reliacode.reliability import CodebookReliability, VariableReliability, _and
+
+#: The results that can be given alone or in a list.
+_Reliability = CodebookReliability | VariableReliability
 
 
 class MethodsText(BaseModel):
@@ -44,6 +49,7 @@ def methods_text(
     *,
     run: CodingRun | BatchRun | None = None,
     ledger: LedgerSummary | None = None,
+    reliability: _Reliability | Sequence[_Reliability] | None = None,
     units: str = "units",
 ) -> MethodsText:
     """Write a methods text from reliacode's records.
@@ -52,6 +58,9 @@ def methods_text(
         codebook: the codebook that every record was made with.
         run: what :func:`reliacode.code` or :func:`reliacode.code_in_batches` returned.
         ledger: the summary of the run's ledger, as in ``ledger=ledger.summary()``.
+        reliability: a result of :func:`reliacode.variable_reliability` or
+            :func:`reliacode.codebook_reliability`, or a list of them, such as the coders with
+            each other and the model with a coder.
         units: the plural noun for what was coded, such as ``"comments"``.
 
     Raises:
@@ -65,17 +74,20 @@ def methods_text(
         raise TypeError(
             'codebook should be a codebook loaded with reliacode.load_codebook("file.yaml").'
         )
-    if run is None and ledger is None:
+    if run is None and ledger is None and reliability is None:
         raise ValueError(
-            "There is nothing to write from. Give at least one of run= and ledger=, such as "
-            "methods_text(codebook, run=run, ledger=ledger.summary())."
+            "There is nothing to write from. Give at least one of run=, ledger= and reliability=, "
+            "such as methods_text(codebook, run=run, ledger=ledger.summary())."
         )
     _check_run(codebook, run)
     _check_ledger(codebook, ledger, run)
+    agreement = _agreement_results(codebook, reliability)
     records = Records(
         names=Names(codebook, _checked_units(units)),
         coding=None if run is None else Coding.of(run),
         ledger=ledger,
+        comparisons=comparisons(each for each in agreement if each.alpha.units),
+        uncompared=tuple(each for each in agreement if not each.alpha.units),
         version=__version__,
     )
     text = paragraphs(records, Tables(records))
@@ -125,6 +137,39 @@ def _check_run(codebook: Codebook, run: object) -> None:
         )
     coded = run.run if isinstance(run, BatchRun) else run
     _check_codebook(codebook, coded.codebook_hash, "The run")
+
+
+def _agreement_results(codebook: Codebook, given: object) -> list[VariableReliability]:
+    found: list[VariableReliability] = []
+    for each in _listed(given):
+        if isinstance(each, CodebookReliability):
+            results = each.variables
+        elif isinstance(each, VariableReliability):
+            results = (each,)
+        else:
+            raise _not_a_result("reliability", each, given)
+        for result in results:
+            coders = f" (coders: {_and(result.coders)})" if result.coders else ""
+            what = f'The agreement result for "{result.variable}"{coders}'
+            _check_codebook(codebook, result.codebook_hash, what)
+            if result not in found:
+                found.append(result)
+    return found
+
+
+def _listed(given: object) -> list[object]:
+    """One result, or a list of them, as a list."""
+    if given is None:
+        return []
+    return list(given) if isinstance(given, (list, tuple)) else [given]
+
+
+def _not_a_result(name: str, wrong: object, given: object) -> TypeError:
+    one = "it is" if wrong is given else "one of them is"
+    return TypeError(
+        f"{name} should be a result of reliacode.variable_{name}() or "
+        f"reliacode.codebook_{name}(), or a list of them, but {one} {_kind(wrong)}."
+    )
 
 
 def _check_ledger(codebook: Codebook, ledger: object, run: CodingRun | BatchRun | None) -> None:
