@@ -1,5 +1,5 @@
 """The sentences of a methods text: up to three paragraphs, on the coding, the agreement and the
-prevalence.
+prevalence. And, apart from them, the points that the author still has to write.
 
 Each sentence is built from what the records hold. What they do not hold is never said (that
 coders worked independently, or that a sample was random), and what is missing is stated.
@@ -8,7 +8,17 @@ coders worked independently, or that a sample was random), and what is missing i
 from collections.abc import Callable, Sequence
 from typing import Any, NamedTuple
 
-from reliacode._markup import LAMBDA, Code, Given, Line, Paragraph, Quoted, joined, line
+from reliacode._markup import (
+    LAMBDA,
+    Code,
+    Given,
+    Line,
+    Paragraph,
+    Quoted,
+    joined,
+    line,
+    one_line,
+)
 from reliacode._methods_facts import (
     MOST_CODERS,
     MOST_VARIABLES,
@@ -731,3 +741,70 @@ def _low_coverage(names: Names, group: Estimates, table: str, *, several: bool) 
     having = f" have the code or lack it: fewer than {FEW} in the whole sample, or fewer than "
     stratum = f"{FEW_IN_STRATUM} in a stratum with at least {LARGE_SHARE:.0%} of the "
     return [(*start, "few gold ", names.noun, f"{having}{stratum}", names.noun, ".")]
+
+
+# What the author still has to write ------------------------------------------------------------
+
+
+def still_to_write(records: Records) -> tuple[str, ...]:
+    """What a reader needs and no record holds: only the points that fit the inputs."""
+    units = one_line(records.names.units)
+    compared = [coder for comparison in records.comparisons for coder in comparison.coders]
+    gold = [coder for group in records.estimates for coder in group.first.gold]
+    people = [each for each in dict.fromkeys((*compared, *gold)) if each not in records.models]
+    coded = records.coding or records.ledger or records.estimates or records.models & {*compared}
+    with_model = bool(coded) and not records.scripted
+    points = []
+    if with_model:
+        points.append(_model_to_describe(records))
+    points.append(f"Where the {units} come from, and how they were chosen.")
+    if records.comparisons:
+        points.append(f"How the {units} for the agreement figures were chosen, and why that many.")
+    if records.estimates:
+        points.append(_gold_sample_to_describe(records, units))
+    if people:
+        points.append(_coders_to_describe(people, with_model=with_model))
+    return (
+        *points,
+        f"How personal data in the {units} was handled.",
+        "Where readers can find the code and the codebook.",
+        "Funding and competing interests.",
+    )
+
+
+def _model_to_describe(records: Records) -> str:
+    asked = records.coding.models if records.coding is not None else {}
+    called = records.ledger.by_model if records.ledger is not None else {}
+    if max(len(asked), len(called)) > 1:
+        whose, change = "The models' providers, their sizes", "changes made to them"
+        where = "where to find them"
+    else:
+        whose, change = "The model's provider, its size", "change made to it"
+        where = "where to find it"
+    return f"{whose} and {where}, and any {change}, such as fine-tuning."
+
+
+def _gold_sample_to_describe(records: Records, units: str) -> str:
+    drawn = f"How the gold {units} were drawn"
+    with_intervals = [group for group in records.estimates if group.defined]
+    if not with_intervals:
+        return f"{drawn}."
+    stratified = all(group.first.design == "stratified" for group in with_intervals)
+    within = " within each stratum" if stratified else ""
+    return f"{drawn}. The prevalence intervals assume a random sample{within}."
+
+
+def _coders_to_describe(people: Sequence[str], *, with_model: bool) -> str:
+    who = words(one_line(name) for name in people)
+    if len(people) > MOST_CODERS:
+        who = f"the {len(people):,} coders"
+    points = [f"Who {who} {'is' if len(people) == 1 else 'are'}", "how they were trained"]
+    others = ["of each other"] if len(people) > 1 else []
+    others += ["of the model"] if with_model else []
+    if others:
+        points.append(f"whether they worked independently {words(others)}")
+    if len(people) > 1:
+        points.append("how their differences were settled")
+    if len(points) == 2:
+        return f"{words(points)}."
+    return f"{', '.join(points[:-1])}, and {points[-1]}."

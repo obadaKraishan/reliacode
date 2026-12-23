@@ -7,7 +7,9 @@ every figure is a record's own, rounded for print. It claims nothing that no rec
 says what is missing.
 """
 
+import os
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
@@ -23,7 +25,7 @@ from reliacode._methods_facts import (
     words,
 )
 from reliacode._methods_supplement import supplement
-from reliacode._methods_text import paragraphs
+from reliacode._methods_text import paragraphs, still_to_write
 from reliacode.batches import BatchRun
 from reliacode.codebook import Codebook
 from reliacode.coding import CodingRun
@@ -38,6 +40,8 @@ _Prevalence = CodebookPrevalence | VariablePrevalence
 
 #: The first line of a supplement in LaTeX.
 _PACKAGES = r"This supplement needs \usepackage{longtable} and \usepackage{booktabs}."
+#: The format of a file, by the end of its name.
+_FORMATS = {".md": "markdown", ".tex": "latex"}
 
 
 class MethodsText(BaseModel):
@@ -50,6 +54,8 @@ class MethodsText(BaseModel):
             the agreement, the prevalence and the calls in tables, then every note behind the
             figures, the prompts and the references. In LaTeX, it needs the packages longtable
             and booktabs, as its first line says.
+        still_to_write: what a reader needs and no record holds, such as how the units were
+            chosen. These points are for the author, so they are not in the text.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -58,6 +64,26 @@ class MethodsText(BaseModel):
     text_latex: str
     supplement_markdown: str
     supplement_latex: str
+    still_to_write: tuple[str, ...]
+
+    def save(
+        self, text: str | os.PathLike[str], supplement: str | os.PathLike[str] | None = None
+    ) -> None:
+        """Write the text to a file and, if a file is named for it, the supplement to another.
+
+        The end of a file's name picks its format: ``.md`` for Markdown, ``.tex`` for LaTeX. A
+        file that exists is replaced, so make your own changes in a copy.
+        """
+        files = {"text": _checked_file(text, "text")}
+        if supplement is not None:
+            files["supplement"] = _checked_file(supplement, "supplement")
+            if files["text"].resolve() == files["supplement"].resolve():
+                raise ValueError(
+                    f'text and supplement are both "{supplement}". Give each a file of its own.'
+                )
+        for what, path in files.items():
+            written = getattr(self, f"{what}_{_FORMATS[path.suffix.lower()]}")
+            path.write_text(written, encoding="utf-8", newline="\n")
 
 
 def methods_text(
@@ -126,6 +152,7 @@ def methods_text(
         text_latex=latex(text),
         supplement_markdown=markdown(more),
         supplement_latex=latex(more, comments=[_PACKAGES]),
+        still_to_write=still_to_write(records),
     )
 
 
@@ -138,6 +165,20 @@ def _kind(value: object) -> str:
     if value is None or isinstance(value, (bool, int, float, str, list, tuple, Mapping)):
         return describe(value)
     return f"an object of the type {type(value).__name__}"
+
+
+def _checked_file(given: object, what: str) -> Path:
+    if not isinstance(given, (str, os.PathLike)):
+        raise TypeError(
+            f'{what} should be the name of a file, such as "{what}.md", but it is {_kind(given)}.'
+        )
+    path = Path(given)
+    if path.suffix.lower() not in _FORMATS:
+        raise ValueError(
+            f'{what} is "{given}", but the end of the file\'s name picks the format: .md for '
+            "Markdown or .tex for LaTeX."
+        )
+    return path
 
 
 def _checked_units(units: object) -> str:
