@@ -27,6 +27,7 @@ from reliacode import (
     AnthropicBackend,
     BatchRun,
     Codebook,
+    CodebookPrevalence,
     Codes,
     CodingRun,
     FakeBackend,
@@ -38,11 +39,14 @@ from reliacode import (
     Response,
     Rule,
     VariableReliability,
+    _methods_text,
     code,
     code_in_batches,
+    codebook_prevalence,
     codebook_reliability,
     load_codebook,
     parse_codebook,
+    prevalence,
     read_codes,
     read_ledger,
     summarize,
@@ -922,10 +926,351 @@ def test_records_of_several_versions_name_each() -> None:
     )
 
 
-def test_the_text_never_speaks_for_its_authors() -> None:
+# The prevalence --------------------------------------------------------------------------------
+
+
+def estimated(
+    codebook: Codebook,
+    *,
+    gold: str | tuple[str, ...] = "anna",
+    population: int = 60,
+    sample: int = 30,
+    values: dict[str, dict[str, dict[int, str | None]]] | None = None,
+    **settings: object,
+) -> CodebookPrevalence:
+    """The prevalence of every code of a codebook. The model and the gold coders give the codes of
+    each variable in turn, unit by unit. ``values`` replaces some: variable, coder, unit, code."""
+    people = (gold,) if isinstance(gold, str) else gold
+    matrices: dict[str, dict[str, list[str | None]]] = {}
+    for variable in codebook.variables:
+        codes = variable.codes
+        matrix = {"model": [codes[n % len(codes)] for n in range(population)]}
+        matrix |= {name: matrix["model"][:sample] for name in people}
+        for coder, others in (values or {}).get(variable.name, {}).items():
+            changed = list(matrix[coder])
+            for unit, value in others.items():
+                changed[unit - 1] = value
+            matrix[coder] = changed
+        matrices[variable.name] = matrix
+    return codebook_prevalence(codebook, coded(codebook, **matrices), gold=list(people), **settings)
+
+
+YES_NO = parse_codebook(one_variable(["yes", "no"]))
+TWO = many_variables(2)
+
+
+def shares(codebook: Codebook = YES_NO, **settings: object) -> str:
+    """The paragraph on the prevalence, from prevalence results alone."""
+    return paragraph_of(1, codebook, prevalence=estimated(codebook, **settings))
+
+
+def test_the_prevalence_paragraph() -> None:
     of = study()
-    for inputs in ({"run": of.run, "reliability": [of.coders, of.model]}, {"ledger": of.ledger}):
-        assert not re.search(r"\b(we|I|our|us)\b", text_of(**inputs), re.IGNORECASE)
+    assert text_of(prevalence=of.prevalence) == (
+        f"The codes come from the codebook {TITLE}. The model and its settings were not given.\n\n"
+        'The share of each code of "Main form of incivility" among the 2,000 comments the model '
+        "coded was estimated by prediction-powered inference (PPI++; Angelopoulos, Duchi & Zrnic, "
+        "2023), which corrects the model's codes by the gold codes of 200 comments from 2 strata. "
+        "The gold codes are those of anna and ben; where they differ (6 comments), each code "
+        "counts as the share of the coders who gave it. The weight of the model's codes, \u03bb, "
+        "was tuned for each code. The 95% intervals are normal intervals, and they assume that the "
+        "gold comments are a random sample of the comments within each stratum. The 95% intervals "
+        'of "Accusation of lying", "Vulgarity" and "Pejorative for speech" may fall short of 95% '
+        "coverage, because few gold comments have the code or lack it: fewer than 10 in the whole "
+        "sample, or fewer than 5 in a stratum with at least 10% of the comments. Table S2 gives "
+        "each estimate beside the figures from the gold comments alone and from the model's codes "
+        "alone. Computed with reliacode 0.1.0."
+    )
+    # The words that name the method are the ones every result records.
+    assert prevalence.METHOD == "prediction-powered inference (PPI++)"
+    assert prevalence.INTERVAL == "normal (central limit theorem)"
+
+
+def test_a_simple_random_sample() -> None:
+    assert shares() == (
+        'The share of each code of "v" among the 60 comments the model coded was estimated by '
+        "prediction-powered inference (PPI++; Angelopoulos, Duchi & Zrnic, 2023), which corrects "
+        "the model's codes by the gold codes of 30 comments. The gold codes are those of anna. The "
+        "weight of the model's codes, \u03bb, was tuned for each code. The 95% intervals are "
+        "normal intervals, and they assume that the gold comments are a random sample of the "
+        "comments. "
+        "Table S2 gives each estimate beside the figures from the gold comments alone and from the "
+        "model's codes alone."
+    )
+    assert "The 90% intervals are normal intervals" in shares(confidence=0.9)
+
+
+# Few gold units: the sentence whose wording is fixed
+
+SIMPLE = (
+    "may fall short of 95% coverage, because fewer than 10 gold comments have the code or fewer "
+    "than 10 lack it."
+)
+STRATIFIED = (
+    "may fall short of 95% coverage, because few gold comments have the code or lack it: fewer "
+    "than 10 in the whole sample, or fewer than 5 in a stratum with at least 10% of the comments."
+)
+
+
+def strata_of(units: int, first: int) -> dict[str, str]:
+    """The first units in one stratum, and the others in another."""
+    return {str(n): "early" if n <= first else "late" for n in range(1, units + 1)}
+
+
+def test_codes_with_few_gold_units_in_a_simple_sample() -> None:
+    assert "fall short" not in shares()
+    two = shares(sample=12)
+    assert f'The 95% intervals of "yes" and "no" {SIMPLE} Table S2' in two
+    three = parse_codebook(one_variable(["a", "b", "c"]))
+    # Of 28 gold units, 10 have a, 9 have b and 9 have c.
+    assert f'The 95% intervals of "b" and "c" {SIMPLE} Table S2' in shares(three, sample=28)
+    # With one unit more, only c has fewer than 10.
+    assert f'The 95% interval of "c" {SIMPLE} Table S2' in shares(three, sample=29)
+    assert f'The 90% interval of "c" {SIMPLE.replace("95", "90")} Table S2' in shares(
+        three, sample=29, confidence=0.9
+    )
+
+
+def test_codes_with_few_gold_units_in_a_stratified_sample() -> None:
+    three = parse_codebook(one_variable(["a", "b", "c"]))
+
+    def split_after(first: int) -> str:
+        # 120 comments; the first 60 are gold comments, 20 for each code.
+        return shares(three, population=120, sample=60, strata=strata_of(120, first))
+
+    # The second stratum has 15 gold comments, 5 for each code, which is enough. With 14 or 13,
+    # one or two codes have 4.
+    assert "fall short" not in split_after(45)
+    assert f'The 95% interval of "a" {STRATIFIED} Table S2' in split_after(46)
+    assert f'The 95% intervals of "a" and "b" {STRATIFIED} Table S2' in split_after(47)
+    # A first stratum of 12 comments holds 10% of them, with 4 gold comments for each code. One of
+    # 11 comments holds less, and then its few gold comments are not named.
+    assert f'The 95% intervals of "a", "b" and "c" {STRATIFIED} Table S2' in split_after(12)
+    assert "fall short" not in split_after(11)
+
+
+@pytest.mark.parametrize("count", [10, 11, 12])
+@pytest.mark.parametrize("strata", [None, strata_of(60, 15)])
+def test_up_to_ten_codes_are_named(count: int, strata: dict[str, str] | None) -> None:
+    names = [f"k{number}" for number in range(count)]
+    text = shares(parse_codebook(one_variable(names)), strata=strata)
+    end = SIMPLE if strata is None else STRATIFIED
+    if count == 10:
+        listed = ", ".join(f'"{name}"' for name in names[:9])
+        assert f'The 95% intervals of {listed} and "k9" {end} Table S2 gives' in text
+    else:
+        assert f"The 95% intervals of {count} codes (marked in Table S2) {end} Table S2" in text
+
+
+def test_codes_of_several_variables_are_named_with_their_variable() -> None:
+    text = shares(TWO, sample=12)
+    assert f'intervals of "a" and "b" for "V0" and of "a" and "b" for "V1" {SIMPLE}' in text
+    # Also when the variables come in results of their own.
+    both = estimated(TWO, sample=12)
+    more = both.variables[1].model_copy(update={"gold_rule": "anna decides"})
+    text = paragraph_of(1, TWO, prevalence=[both.variables[0], more])
+    assert f'The 95% intervals of "a" and "b" for "V0" {SIMPLE}' in text
+    assert f'The 95% intervals of "a" and "b" for "V1" {SIMPLE}' in text
+
+
+def test_the_limits_in_the_sentence_are_those_of_the_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = estimated(YES_NO, sample=12, strata=strata_of(60, 6))
+    for name, value in (("FEW", 12), ("FEW_IN_STRATUM", 6), ("LARGE_SHARE", 0.2)):
+        assert getattr(prevalence, name) == getattr(_methods_text, name)
+        monkeypatch.setattr(_methods_text, name, value)
+    assert (
+        "fewer than 12 in the whole sample, or fewer than 6 in a stratum with at least 20% of the"
+    ) in text_of(YES_NO, prevalence=result)
+
+
+# The gold codes and the weight
+
+
+def test_how_the_gold_codes_were_settled() -> None:
+    differ = {"v": {"ben": {1: "yes", 2: "yes", 3: "no"}}}  # unit 1 has yes from both
+    both = ("anna", "ben")
+    assert (
+        "The gold codes are those of anna and ben; none of these comments got different codes from "
+        "them. The weight"
+    ) in shares(gold=both)
+    assert (
+        "The gold codes are those of anna and ben; where they differ (2 comments), each code "
+        "counts as the share of the coders who gave it. The weight"
+    ) in shares(gold=both, values=differ)
+    assert "where they differ (1 of the comments), each code" in shares(
+        gold=both, values={"v": {"ben": {1: "no"}}}
+    )
+    rule = shares(gold_rule="agreed units only")
+    assert '. The rule for the gold codes was: "agreed units only". The weight of' in rule
+    assert "The gold codes are" not in rule
+    assert (
+        'was: "both". Where the gold coders differ (2 comments), each code counts as the share of '
+        "the coders who gave it. The weight"
+    ) in shares(gold=both, gold_rule="both", values=differ)
+    seven = tuple(f"coder {number}" for number in range(7))
+    assert "The gold codes are those of 7 coders (Table S2); none of" in shares(gold=seven)
+
+
+@pytest.mark.parametrize(
+    ("weight", "expected"),
+    [
+        (None, "was tuned for each code. The 95%"),
+        (0.5, "was set to 0.50 for every code. The 95%"),
+        (0.003, "was set to below 0.01 for every code. The 95%"),
+        (1, "was set to 1 for every code (plain prediction-powered inference). The 95%"),
+        (0, "was set to 0 for every code, so the estimates rest on the gold codes alone. The 95%"),
+    ],
+)
+def test_the_weight_of_the_models_codes(weight: float | None, expected: str) -> None:
+    assert f"The weight of the model's codes, \u03bb, {expected}" in shares(model_weight=weight)
+
+
+# Units left out, and figures that are not defined
+
+
+def test_the_units_left_out_and_what_their_absence_assumes() -> None:
+    random = "they assume that the gold comments are a random sample of the comments"
+    # Without a code from the model: units 40 and 41.
+    text = shares(values={"v": {"model": {40: None, 41: None}}})
+    assert "each code. Left out are comments without a code from the model (2). The 95%" in text
+    assert f"{random}. Table S2" in text
+    # Also a gold unit.
+    text = shares(values={"v": {"model": {1: None, 40: None, 41: None}}})
+    assert (
+        "Left out are comments without a code from the model (3), among them gold comments (1). The"
+    ) in text
+    assert f"{random} and that the gold comments left out are missing at random. Table S2" in text
+    # A gold unit without a gold code.
+    text = shares(values={"v": {"anna": {5: None}}})
+    assert "each code. The gold sample leaves out comments without a gold code (1). The 95%" in text
+    assert f"{random} and that the gold comments left out are missing at random. Table S2" in text
+    # Everything at once, within strata.
+    text = shares(
+        values={"v": {"model": {1: None, 40: None}, "anna": {5: None}}}, strata=strata_of(60, 15)
+    )
+    assert (
+        "Left out are comments without a code from the model (2), among them gold comments (1). "
+        "The gold sample also leaves out comments without a gold code (1). The 95%"
+    ) in text
+    assert (
+        f"{random} within each stratum and that the gold comments left out are missing at random "
+        "within each stratum. "
+    ) in text
+
+
+def test_an_estimate_that_is_not_defined_is_said_to_be_not_defined() -> None:
+    none = {"anna": dict.fromkeys(range(1, 31))}
+    assert shares(values={"v": none}) == (
+        'The shares of the codes of "v" are not defined; the reason is in the supplement.'
+    )
+    text = shares(TWO, values={"v1": none})
+    assert text.startswith('The share of each code of "V0" among the 60 comments')
+    assert (
+        ' are a random sample of the comments. The shares of the codes of "V1" are not defined; '
+        "the reason is in the supplement. Table S2 gives each estimate beside"
+    ) in text
+    six = many_variables(6)
+    text = shares(six, values={f"v{number}": none for number in range(6)})
+    assert text == (
+        "The shares of the codes of 6 variables are not defined; the reasons are in the supplement."
+    )
+    text = shares(six, values={f"v{number}": none for number in range(1, 4)})
+    assert (
+        'The shares of the codes of "V1", "V2" and "V3" are not defined; the reasons are in the'
+    ) in text
+    assert text.startswith('The share of each code of "V0", "V4" and "V5" among the 60 comments')
+
+
+# Several variables and several results
+
+
+def test_counts_that_differ_by_variable() -> None:
+    both = ("anna", "ben")
+    text = shares(
+        TWO,
+        gold=both,
+        values={
+            "v0": {"model": {50: None, 51: None}, "ben": {1: "b"}},
+            "v1": {"anna": {5: None}, "ben": {5: None, 1: "b", 3: "b"}},
+        },
+    )
+    assert text.startswith(
+        'The share of each code of "V0" and "V1" among the comments the model coded (58 for "V0" '
+        'and 60 for "V1") was estimated by'
+    )
+    assert 'by the gold codes of comments (30 for "V0" and 29 for "V1"). The gold' in text
+    assert 'where they differ (1 of the comments for "V0" and 2 for "V1"), each code' in text
+    assert 'without a code from the model (2 for "V0" and 0 for "V1"). The gold sample' in text
+    assert 'also leaves out comments without a gold code (0 for "V0" and 1 for "V1"). The' in text
+    same = shares(TWO, gold=both, values={name: {"ben": {1: "b"}} for name in ("v0", "v1")})
+    assert "among the 60 comments the model coded was" in same
+    assert "where they differ (1 of the comments for each variable), each code" in same
+
+
+def test_counts_for_many_variables_are_given_as_a_range() -> None:
+    values = {f"v{n}": {"model": dict.fromkeys(range(60, 60 - n, -1))} for n in range(6)}
+    text = shares(many_variables(6), values=values)
+    assert text.startswith(
+        "The share of each code of 6 variables among the comments the model coded (55 to 60, "
+        "depending on the variable) was estimated by"
+    )
+    assert "from the model (0 to 5, depending on the variable). The 95%" in text
+
+
+def test_strata_that_differ_by_variable() -> None:
+    # The model gave the second variable no code in the third stratum, which it then lacks.
+    strata = {str(n): "abc"[(n - 1) // 10 % 3] for n in range(1, 61)}
+    gone = dict.fromkeys(n for n in range(1, 61) if strata[str(n)] == "c")
+    text = shares(TWO, strata=strata, values={"v1": {"model": gone}})
+    assert (
+        'by the gold codes of comments (30 for "V0" and 20 for "V1") from up to 3 strata.' in text
+    )
+
+
+def test_each_result_gets_its_sentences_and_none_is_said_twice() -> None:
+    shared, agreed = (
+        estimated(YES_NO, gold=gold, gold_rule=rule).variables[0]
+        for gold, rule in ((("anna", "ben"), None), ("agreed", "agreed units only"))
+    )
+    text = paragraph_of(1, YES_NO, prevalence=[shared, agreed, shared])
+    assert text.count("The share of each code of") == 1
+    assert text.count("was tuned for each code.") == text.count("are normal intervals") == 1
+    assert "The gold codes are those of anna and ben; none of these comments got" in text
+    assert text.index("The rule for the gold codes was") > text.index("are normal intervals")
+    assert text.endswith(
+        "Tables S2 and S4 give each estimate beside the figures from the gold comments alone and "
+        "from the model's codes alone."
+    )
+    given = estimated(YES_NO, model_weight=1).variables[0]
+    three = paragraph_of(1, YES_NO, prevalence=[shared, agreed, given])
+    assert "Tables S2, S4 and S6 give each estimate" in three
+
+
+def test_the_model_can_have_another_name() -> None:
+    codes = coded(YES_NO, v={"gpt": ["yes", "no"] * 20, "anna": ["yes", "no"] * 10})
+    result = codebook_prevalence(YES_NO, codes, gold="anna", model="gpt")
+    pair = codebook_reliability(YES_NO, codes, coders=["anna", "gpt"], resamples=0)
+    run = small(['{"v": "yes"}'] * 2, YES_NO)
+    text = text_of(YES_NO, run=run, reliability=pair, prevalence=result)
+    assert "Agreement between anna and gpt was" in text
+    assert "None of these coders is recorded as the model." not in text
+
+
+def test_the_whole_text() -> None:
+    of = study()
+    whole = text_of(**of.inputs)
+    parts = [
+        text_of(run=of.run, ledger=of.ledger).split("\n\n")[0],
+        paragraph_of(1, run=of.run, reliability=[of.coders, of.model]),
+        paragraph_of(1, prevalence=of.prevalence).replace("Table S2", "Table S7"),
+    ]
+    assert whole == "\n\n".join(parts) + " Computed with reliacode 0.1.0."
+
+
+def test_the_text_never_speaks_for_its_authors() -> None:
+    assert not re.search(r"\b(we|I|our|us)\b", text_of(**study().inputs), re.IGNORECASE)
 
 
 # What is refused -------------------------------------------------------------------------------
@@ -962,6 +1307,11 @@ def test_a_codebook_and_something_to_write_from_are_needed() -> None:
             "reliacode.codebook_reliability(), or a list of them, but it is the number 0.94.",
         ),
         ({"reliability": [None]}, "or a list of them, but one of them is empty."),
+        (
+            {"prevalence": "prevalence.json"},
+            "prevalence should be a result of reliacode.variable_prevalence() or "
+            "reliacode.codebook_prevalence(), or a list of them, but it is the text",
+        ),
         ({"units": 3}, 'such as units="comments", but it is the number 3.'),
     ],
 )
@@ -985,7 +1335,8 @@ def test_units_should_stand_on_one_line(units: str) -> None:
 
 def test_a_record_is_never_printed_in_a_message() -> None:
     of = study()
-    for name, wrong in (("run", of.coders), ("ledger", of.run), ("reliability", of.run)):
+    wrongs = {"run": of.coders, "ledger": of.run, "reliability": of.run, "prevalence": of.model}
+    for name, wrong in wrongs.items():
         with pytest.raises(TypeError) as caught:
             methods_text(CODEBOOK, **{name: wrong})
         assert f"an object of the type {type(wrong).__name__}" in str(caught.value)
@@ -1006,10 +1357,12 @@ def test_a_ledger_instead_of_its_summary(tmp_path: Path) -> None:
             "reliability",
             'The agreement result for "incivility_form" (coders: "anna" and "ben")',
         ),
+        ("prevalence", 'The prevalence result for "incivility_form"'),
     ],
 )
 def test_a_record_of_another_codebook_is_named(name: str, what: str) -> None:
-    given = {"run": study().run, "reliability": [study().coders]}
+    of = study()
+    given = {"run": of.run, "reliability": [of.coders], "prevalence": of.prevalence}
     with pytest.raises(ValueError) as caught:
         methods_text(OTHER, **{name: given[name]})
     assert str(caught.value) == (
@@ -1017,6 +1370,13 @@ def test_a_record_of_another_codebook_is_named(name: str, what: str) -> None:
         f"({OTHER.content_hash()}). Give the codebook it was made with, or make it again with this "
         "one."
     )
+
+
+def test_a_prevalence_result_from_before_the_field_is_refused() -> None:
+    old = study().prevalence
+    without = [each.model_copy(update={"few_gold": None}) for each in old.categories]
+    with pytest.raises(ValueError, match="saved before reliacode recorded which codes have few"):
+        methods_text(CODEBOOK, prevalence=old.model_copy(update={"categories": tuple(without)}))
 
 
 def test_a_ledger_of_another_codebook_or_another_run() -> None:

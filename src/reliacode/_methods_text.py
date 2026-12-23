@@ -8,13 +8,14 @@ coders worked independently, or that a sample was random), and what is missing i
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, NamedTuple
 
-from reliacode._markup import Code, Given, Line, Paragraph, Quoted, joined, line
+from reliacode._markup import LAMBDA, Code, Given, Line, Paragraph, Quoted, joined, line
 from reliacode._methods_facts import (
     MOST_CODERS,
     MOST_VARIABLES,
     TEST_ENDPOINT,
     Coding,
     Comparison,
+    Estimates,
     Names,
     Records,
     Tables,
@@ -37,19 +38,28 @@ from reliacode._methods_facts import (
     served,
     short_hash,
     versions,
+    weight,
     words,
 )
 from reliacode.backends import RequestParameters, Response
 from reliacode.ledger import UNKNOWN_MODEL, LedgerSummary, Totals
+from reliacode.prevalence import FEW, FEW_IN_STRATUM, LARGE_SHARE, VariablePrevalence
 from reliacode.reliability import VariableReliability
 
+#: How many codes the sentence on low coverage names. Above it, the sentence gives their number,
+#: and the table marks each one.
+MOST_CODES = 10
 #: A setting written as JSON stands in the text up to this length, and else in the supplement.
 _LONGEST_SETTING = 80
 
 
 def paragraphs(records: Records, tables: Tables) -> list[Paragraph]:
     """The text, with the version of reliacode at its end."""
-    parts = [_coding(records, tables), _agreement(records, tables)]
+    parts = [
+        _coding(records, tables),
+        _agreement(records, tables),
+        _prevalence(records, tables),
+    ]
     written = [sentences for sentences in parts if sentences]
     written[-1].append(_closing(records))
     return [Paragraph(joined(sentences)) for sentences in written]
@@ -79,7 +89,10 @@ def _coding(records: Records, tables: Tables) -> list[Line]:
             *_use(records, records.ledger),
             ("The model's settings were not given.",),
         ]
-    return [("The codes come from ", *_codebook(records.names), ".")]
+    codes: Line = ("The codes come from ", *_codebook(records.names), ".")
+    if records.estimates:
+        return [codes, ("The model and its settings were not given.",)]
+    return [codes]
 
 
 def _codebook(names: Names) -> Line:
@@ -587,3 +600,164 @@ def _nothing_to_compare(records: Records, comparison: Comparison) -> Line:
     them = "it" if len(comparison.results) == 1 else "them"
     none = (": none of the ", names.noun, f" has codes for {them} from {whose}.")
     return ("No agreement ", *who, "is reported for ", *which, *none)
+
+
+# Prevalence ------------------------------------------------------------------------------------
+
+
+def _prevalence(records: Records, tables: Tables) -> list[Line]:
+    """How the shares were estimated, for each group of results made in the same way. A sentence
+    that an earlier group already has is not written again."""
+    names = records.names
+    several = len({each.variable for group in records.estimates for each in group.results}) > 1
+    sentences: list[Line] = []
+    shown: list[int] = []
+    for position, group in enumerate(records.estimates):
+        table = tables.number("prevalence", position)
+        written: list[Line] = []
+        if group.defined:
+            shown.append(position)
+            written = [
+                _estimated(names, group.defined),
+                *_gold(records, group.defined, table),
+                _weight(group),
+                *_units_left_out(names, group.defined),
+                _assumptions(names, group),
+                *_low_coverage(names, group, table, several=several),
+            ]
+        if undefined := [each for each in group.results if each not in group.defined]:
+            reason = "the reason is" if len(undefined) == 1 else "the reasons are"
+            start = ("The shares of the codes of ", *_variables(names, undefined))
+            written.append((*start, f" are not defined; {reason} in the supplement."))
+        sentences += [sentence for sentence in written if sentence not in sentences]
+    if shown:
+        gives = "gives" if len(shown) == 1 else "give"
+        start = f"{tables.numbers('prevalence', shown)} {gives} each estimate beside the figures "
+        end = " alone and from the model's codes alone."
+        sentences.append((f"{start}from the gold ", names.noun, end))
+    return sentences
+
+
+def _variables(names: Names, results: Sequence[VariablePrevalence]) -> Line:
+    """The variables of the results, or their number when they are many."""
+    if len(results) > MOST_VARIABLES:
+        return (f"{len(results):,} variables",)
+    return names.variables(each.variable for each in results)
+
+
+def _counts(
+    results: Sequence[VariablePrevalence], count: Callable[[VariablePrevalence], int]
+) -> dict[str, int]:
+    return {result.variable: count(result) for result in results}
+
+
+def _estimated(names: Names, results: Sequence[VariablePrevalence]) -> Line:
+    """What was estimated, among which units, how, and from which gold units."""
+    population = _counts(results, lambda each: each.population_units)
+    gold = _counts(results, lambda each: each.gold_units)
+    among: Line = (*names.count(results[0].population_units), " the model coded")
+    if len(set(population.values())) > 1:
+        among = (names.noun, " the model coded (", *names.each(population), ")")
+    corrected = names.count(results[0].gold_units)
+    if len(set(gold.values())) > 1:
+        corrected = (names.noun, " (", *names.each(gold), ")")
+    strata = {len(result.strata) for result in results}
+    where = ""
+    if results[0].design == "stratified":
+        most = many(max(strata), "stratum", "strata")
+        where = f" from {most}" if len(strata) == 1 else f" from up to {most}"
+    return (
+        *("The share of each code of ", *_variables(names, results), " among the ", *among),
+        " was estimated by prediction-powered inference (PPI++; Angelopoulos, Duchi & Zrnic, ",
+        "2023), which corrects the model's codes by the gold codes of ",
+        *(*corrected, f"{where}."),
+    )
+
+
+def _gold(records: Records, results: Sequence[VariablePrevalence], table: str) -> list[Line]:
+    """How the gold codes were settled: the rule given, or the gold coders, and what became of the
+    units on which they differ."""
+    names, first = records.names, results[0]
+    split = _counts(results, lambda each: each.split_units)
+    differ: Line = ()
+    if any(split.values()):
+        shared = "), each code counts as the share of the coders who gave it."
+        differ = (" differ (", *names.each(split, noun=True), shared)
+    if first.gold_rule is not None:
+        rule: Line = ("The rule for the gold codes was: ", Quoted(first.gold_rule), ".")
+        return [rule, ("Where the gold coders", *differ)] if differ else [rule]
+    coders: Line = (f"{len(first.gold):,} coders ({table})",)
+    if len(first.gold) <= MOST_CODERS:
+        coders = names.coders(first.gold, records.models)
+    start = ("The gold codes are those of ", *coders)
+    if len(first.gold) == 1:
+        return [(*start, ".")]
+    if differ:
+        return [(*start, "; where they", *differ)]
+    return [(*start, "; none of these ", names.noun, " got different codes from them.")]
+
+
+def _weight(group: Estimates) -> Line:
+    start = f"The weight of the model's codes, {LAMBDA}, was"
+    given = group.first.categories[0].model_weight
+    if group.first.weighting == "tuned" or given is None:
+        return (f"{start} tuned for each code.",)
+    if given == 1:
+        return (f"{start} set to 1 for every code (plain prediction-powered inference).",)
+    if given == 0:
+        return (f"{start} set to 0 for every code, so the estimates rest on the gold codes alone.",)
+    return (f"{start} set to {weight(given)} for every code.",)
+
+
+def _units_left_out(names: Names, results: Sequence[VariablePrevalence]) -> list[Line]:
+    uncoded = _counts(results, lambda each: each.uncoded_units)
+    gold = _counts(results, lambda each: each.gold_uncoded_units)
+    missing = _counts(results, lambda each: each.gold_missing_units)
+    sentences: list[Line] = []
+    if any(uncoded.values()):
+        among: Line = ()
+        if any(gold.values()):
+            among = (", among them gold ", names.noun, " (", *names.each(gold), ")")
+        start = ("Left out are ", names.noun, " without a code from the model (")
+        sentences.append((*start, *names.each(uncoded), ")", *among, "."))
+    if any(missing.values()):
+        leaves = "also leaves out " if sentences else "leaves out "
+        start = (f"The gold sample {leaves}", names.noun, " without a gold code (")
+        sentences.append((*start, *names.each(missing), ")."))
+    return sentences
+
+
+def _assumptions(names: Names, group: Estimates) -> Line:
+    """The kind of the intervals, and what they assume. The text never says that it holds."""
+    first = group.first
+    within = " within each stratum" if first.design == "stratified" else ""
+    left: Line = ()
+    if any(each.gold_missing_units or each.gold_uncoded_units for each in group.defined):
+        left = (" and that the gold ", names.noun, f" left out are missing at random{within}")
+    start = f"The {level(first.confidence)} intervals are normal intervals, and they assume that "
+    sample = (names.noun, " are a random sample of the ", names.noun, within)
+    return line(f"{start}the gold ", sample, left, ".")
+
+
+def _low_coverage(names: Names, group: Estimates, table: str, *, several: bool) -> list[Line]:
+    """The sentence on the codes whose intervals may cover too little. Its wording is fixed."""
+    if not group.few:
+        return []
+    which: Line = (f"of {len(group.few):,} codes (marked in {table})",)
+    if len(group.few) <= MOST_CODES:
+        by_variable: dict[str, list[Line]] = {}
+        for variable, code in group.few:
+            by_variable.setdefault(variable, []).append(names.code(variable, code))
+        which = listed(
+            ("of ", *listed(codes), *((" for ", *names.variable(name)) if several else ()))
+            for name, codes in by_variable.items()
+        )
+    kind = "interval" if len(group.few) == 1 else "intervals"
+    percent = level(group.first.confidence)
+    start = (f"The {percent} {kind} ", *which, f" may fall short of {percent} coverage, because ")
+    if group.first.design == "simple":
+        having = f" have the code or fewer than {FEW} lack it."
+        return [(*start, f"fewer than {FEW} gold ", names.noun, having)]
+    having = f" have the code or lack it: fewer than {FEW} in the whole sample, or fewer than "
+    stratum = f"{FEW_IN_STRATUM} in a stratum with at least {LARGE_SHARE:.0%} of the "
+    return [(*start, "few gold ", names.noun, f"{having}{stratum}", names.noun, ".")]

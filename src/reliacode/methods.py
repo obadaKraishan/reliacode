@@ -1,6 +1,7 @@
-"""A methods text from the records: what was coded, and how, and how far the coders agree.
+"""A methods text from the records: what was coded and how, how far the coders agree, and how the
+prevalence of each code was estimated.
 
-:func:`methods_text` reads what the other modules recorded and writes it as a short text.
+:func:`methods_text` reads what the other modules recorded and writes up to three short paragraphs.
 It computes nothing: every figure is a record's own, rounded for print. It claims nothing that no
 record holds, and it says what is missing.
 """
@@ -17,6 +18,7 @@ from reliacode._methods_facts import (
     Tables,
     as_json,
     comparisons,
+    estimates,
     words,
 )
 from reliacode._methods_text import paragraphs
@@ -25,10 +27,12 @@ from reliacode.codebook import Codebook
 from reliacode.coding import CodingRun
 from reliacode.errors import describe
 from reliacode.ledger import UNKNOWN_MODEL, Ledger, LedgerSummary
+from reliacode.prevalence import CodebookPrevalence, VariablePrevalence
 from reliacode.reliability import CodebookReliability, VariableReliability, _and
 
 #: The results that can be given alone or in a list.
 _Reliability = CodebookReliability | VariableReliability
+_Prevalence = CodebookPrevalence | VariablePrevalence
 
 
 class MethodsText(BaseModel):
@@ -50,6 +54,7 @@ def methods_text(
     run: CodingRun | BatchRun | None = None,
     ledger: LedgerSummary | None = None,
     reliability: _Reliability | Sequence[_Reliability] | None = None,
+    prevalence: _Prevalence | Sequence[_Prevalence] | None = None,
     units: str = "units",
 ) -> MethodsText:
     """Write a methods text from reliacode's records.
@@ -61,6 +66,8 @@ def methods_text(
         reliability: a result of :func:`reliacode.variable_reliability` or
             :func:`reliacode.codebook_reliability`, or a list of them, such as the coders with
             each other and the model with a coder.
+        prevalence: a result of :func:`reliacode.variable_prevalence` or
+            :func:`reliacode.codebook_prevalence`, or a list of them.
         units: the plural noun for what was coded, such as ``"comments"``.
 
     Raises:
@@ -74,20 +81,22 @@ def methods_text(
         raise TypeError(
             'codebook should be a codebook loaded with reliacode.load_codebook("file.yaml").'
         )
-    if run is None and ledger is None and reliability is None:
+    if run is None and ledger is None and reliability is None and prevalence is None:
         raise ValueError(
-            "There is nothing to write from. Give at least one of run=, ledger= and reliability=, "
-            "such as methods_text(codebook, run=run, ledger=ledger.summary())."
+            "There is nothing to write from. Give at least one of run=, ledger=, reliability= and "
+            "prevalence=, such as methods_text(codebook, run=run, ledger=ledger.summary())."
         )
     _check_run(codebook, run)
     _check_ledger(codebook, ledger, run)
     agreement = _agreement_results(codebook, reliability)
+    shares = _prevalence_results(codebook, prevalence)
     records = Records(
         names=Names(codebook, _checked_units(units)),
         coding=None if run is None else Coding.of(run),
         ledger=ledger,
         comparisons=comparisons(each for each in agreement if each.alpha.units),
         uncompared=tuple(each for each in agreement if not each.alpha.units),
+        estimates=estimates(shares),
         version=__version__,
     )
     text = paragraphs(records, Tables(records))
@@ -152,6 +161,30 @@ def _agreement_results(codebook: Codebook, given: object) -> list[VariableReliab
             coders = f" (coders: {_and(result.coders)})" if result.coders else ""
             what = f'The agreement result for "{result.variable}"{coders}'
             _check_codebook(codebook, result.codebook_hash, what)
+            if result not in found:
+                found.append(result)
+    return found
+
+
+def _prevalence_results(codebook: Codebook, given: object) -> list[VariablePrevalence]:
+    found: list[VariablePrevalence] = []
+    for each in _listed(given):
+        if isinstance(each, CodebookPrevalence):
+            results = each.variables
+        elif isinstance(each, VariablePrevalence):
+            results = (each,)
+        else:
+            raise _not_a_result("prevalence", each, given)
+        for result in results:
+            what = f'The prevalence result for "{result.variable}"'
+            _check_codebook(codebook, result.codebook_hash, what)
+            if any(category.few_gold is None for category in result.categories):
+                raise ValueError(
+                    f"{what} was saved before reliacode recorded which codes have few gold units, "
+                    "so the text could not name the codes whose intervals may be too narrow. Make "
+                    "the result again with reliacode.variable_prevalence() or "
+                    "reliacode.codebook_prevalence()."
+                )
             if result not in found:
                 found.append(result)
     return found

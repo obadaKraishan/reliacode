@@ -18,7 +18,7 @@ from datetime import date, datetime, timezone
 from functools import cached_property
 from urllib.parse import urlsplit
 
-from reliacode._markup import MINUS, TIE, Code, Given, Line, Piece, Quoted
+from reliacode._markup import MINUS, TIE, Code, Given, Line, Piece, Quoted, line
 from reliacode.backends import _LOCAL_HOSTS, RequestParameters, Response
 from reliacode.batches import BatchRun
 from reliacode.codebook import Codebook
@@ -309,15 +309,23 @@ class Names:
         shown += [("the model",) if name == MODEL_CODER else (Given(name),) for name in machines]
         return listed(shown)
 
-    def each(self, counts: Mapping[str, int]) -> Line:
+    def each(self, counts: Mapping[str, int], *, noun: bool = False) -> Line:
         """A count for each variable: "6" for one variable, "6 for each variable" when they are
-        equal, "6 for "Form" and 2 for "Severity"", or the range when there are many."""
+        equal, "6 for "Form" and 2 for "Severity"", or the range when there are many. With
+        ``noun``, the first number says what is counted: "6 comments for "Form" and 2 for ..."."""
+
+        def named(count: int) -> Line:
+            return self.count(count) if noun else (f"{count:,}",)
+
         found = list(counts.values())
         if len(set(found)) == 1:
-            return (f"{found[0]:,}{' for each variable' if len(found) > 1 else ''}",)
+            return line(named(found[0]), " for each variable" if len(found) > 1 else "")
         if len(found) > MOST_VARIABLES:
-            return (f"{min(found):,} to {max(found):,}, depending on the variable",)
-        return listed((f"{count:,} for ", *self.variable(name)) for name, count in counts.items())
+            return (f"{min(found):,} to ", *named(max(found)), ", depending on the variable")
+        return listed(
+            (*((f"{count:,}",) if number else named(count)), " for ", *self.variable(name))
+            for number, (name, count) in enumerate(counts.items())
+        )
 
 
 def short_hash(digest: str) -> Given:
@@ -623,8 +631,13 @@ class Tables:
     def every(self, kind: str) -> str:
         """The numbers of all the tables of one kind, which follow each other: "Table S1",
         "Tables S1 and S2" or "Tables S1 to S4"."""
-        numbers = [number for key, number in self._numbers.items() if key[0] == kind]
+        return self.numbers(kind, [place for each, place in self._numbers if each == kind])
+
+    def numbers(self, kind: str, positions: Sequence[int]) -> str:
+        """The numbers of some tables of one kind, as :meth:`number` gives one of them."""
+        numbers = [self._numbers[kind, position] for position in positions]
         if len(numbers) == 1:
             return f"Table{TIE}S{numbers[0]}"
-        between = "and" if len(numbers) == 2 else "to"
-        return f"Tables{TIE}S{numbers[0]} {between}{TIE}S{numbers[-1]}"
+        if len(numbers) > 2 and numbers[-1] - numbers[0] == len(numbers) - 1:
+            return f"Tables{TIE}S{numbers[0]} to{TIE}S{numbers[-1]}"
+        return f"Tables{TIE}{words([f'S{number}' for number in numbers])}"

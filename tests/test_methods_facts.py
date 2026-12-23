@@ -271,6 +271,17 @@ def test_a_count_for_each_variable() -> None:
     assert shown(NAMES.each(many)) == "0 to 5, depending on the variable"
 
 
+def test_a_count_for_each_variable_that_says_what_is_counted() -> None:
+    def named(counts: dict[str, int]) -> str:
+        return shown(NAMES.each(counts, noun=True))
+
+    assert named({"tone": 6}) == "6 comments"
+    assert named({"tone": 1}) == "1 of the comments"
+    assert named({"tone": 6, "form": 6}) == "6 comments for each variable"
+    assert named({"tone": 6, "form_2": 2}) == '6 comments for "tone" and 2 for "Form" (form_2)'
+    assert named({f"v{n}": n for n in range(6)}) == "0 to 5 comments, depending on the variable"
+
+
 def test_coders_are_named_with_the_model_last() -> None:
     assert shown(NAMES.coders(["anna", "ben"])) == "anna and ben"
     assert shown(NAMES.coders(["anna", "model", "zoe"])) == "anna, zoe and the model"
@@ -512,7 +523,7 @@ def test_the_tables_are_numbered_in_their_order() -> None:
     assert [tables.title(*place) for place in places] == [f"Table S{n}" for n in range(1, 11)]
     assert tables.number("prevalence") == "Table\u00a0S7"
     assert tables.every("settings") == "Table\u00a0S1"
-    assert tables.every("agreement") == "Tables\u00a0S3 and\u00a0S5"
+    assert tables.every("agreement") == "Tables\u00a0S3 and S5"
 
 
 def test_each_group_of_settings_and_every_six_coders_have_a_table_of_their_own() -> None:
@@ -528,7 +539,7 @@ def test_each_group_of_settings_and_every_six_coders_have_a_table_of_their_own()
         records(coding=facts.Coding.of(mixed), comparisons=facts.comparisons([seven, of.coders]))
     )
     assert tables.every("settings") == "Tables\u00a0S1 to\u00a0S3"
-    assert tables.every("shares 0") == "Tables\u00a0S6 and\u00a0S7"
+    assert tables.every("shares 0") == "Tables\u00a0S6 and S7"
     assert [tables.title("agreement", n) for n in (0, 1)] == ["Table S5", "Table S8"]
     assert len(tables) == 9
     # Without a run there is still a table for the codebook.
