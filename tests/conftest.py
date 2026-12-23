@@ -1,8 +1,10 @@
 import socket
+from collections.abc import Iterator
 
 import pytest
 
-from helpers import MINIMAL, NetworkBlockedError
+from helpers import MINIMAL, NetworkBlockedError, few_gold_in_notes
+from reliacode import prevalence
 
 
 def _blocked(*args: object, **kwargs: object) -> None:
@@ -15,6 +17,22 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect", _blocked)
     monkeypatch.setattr(socket.socket, "connect_ex", _blocked)
     monkeypatch.setattr(socket, "getaddrinfo", _blocked)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _few_gold_agrees_with_the_notes() -> Iterator[None]:
+    """Every category that any test estimates is checked here: ``few_gold`` says where there are
+    few gold units exactly when the notes do. A methods text reads the field, not the notes."""
+    make = prevalence._category
+
+    def checked(*args: object, **kwargs: object) -> prevalence.CategoryPrevalence:
+        category = make(*args, **kwargs)
+        assert category.few_gold == few_gold_in_notes(category.notes)
+        return category
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(prevalence, "_category", checked)
+        yield
 
 
 @pytest.fixture

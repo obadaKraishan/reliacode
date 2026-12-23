@@ -510,6 +510,7 @@ def test_the_prevalence_records_keep_their_fields() -> None:
         "gold_with_code",
         "gold_without_code",
         "notes",
+        "few_gold",
     ]
     assert list(Stratum.model_fields) == ["name", "population_units", "gold_units", "share"]
     assert list(reliacode.VariablePrevalence.model_fields) == [

@@ -226,6 +226,9 @@ All notable changes to this project are recorded here. The format follows
     interval changes.
   - `gold_rule=` takes a line of text on how the gold values were settled, such as "agreed units
     only", and `VariablePrevalence.gold_rule` keeps it with the result (`None` by default).
+  - `CategoryPrevalence.few_gold` records what the two notes on few gold units say, for code that
+    reads the result: `"sample"`, `"stratum"`, both or neither. A result saved without it reads
+    back as `None`. No estimate, interval or note changes.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

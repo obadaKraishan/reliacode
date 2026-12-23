@@ -238,6 +238,11 @@ class CategoryPrevalence(_Record):
       interval as narrow as the PPI one: n times the classical variance over the PPI variance.
     - ``gold_with_code`` and ``gold_without_code``: how many gold units have this code and how
       many lack it. A unit the gold coders split on counts as the share of them who gave it.
+    - ``few_gold``: where so few gold units have this code, or lack it, that its intervals may
+      cover less than their level. ``"sample"`` stands for fewer than ``FEW`` in the whole gold
+      sample, and ``"stratum"`` for fewer than ``FEW_IN_STRATUM`` in a stratum with at least
+      ``LARGE_SHARE`` of the population. It is empty when neither holds, and ``None`` in a result
+      saved before this field was added. The ``notes`` give the counts in words.
     """
 
     code: str
@@ -250,6 +255,7 @@ class CategoryPrevalence(_Record):
     gold_with_code: float
     gold_without_code: float
     notes: tuple[str, ...] = ()
+    few_gold: tuple[Literal["sample", "stratum"], ...] | None = None
 
 
 class Stratum(_Record):
@@ -843,6 +849,7 @@ def _category(data: _Data, code: str, reason: str | None) -> CategoryPrevalence:
             model_weight=fixed,
             gold_with_code=with_code,
             gold_without_code=data.gold_units - with_code,
+            few_gold=(),
         )
     notes: list[str] = []
     tuned = None
@@ -850,8 +857,12 @@ def _category(data: _Data, code: str, reason: str | None) -> CategoryPrevalence:
     if fixed is None:
         tuned = _tuned_weight(strata)
         weight = _clipped_weight(tuned, code, data, notes)
-    notes += _few_notes(code, with_code, data.gold_units - with_code, data.gold_units)
-    notes += _stratum_notes(code, strata, data)
+    few_gold: list[Literal["sample", "stratum"]] = []
+    if few_notes := _few_notes(code, with_code, data.gold_units - with_code, data.gold_units):
+        few_gold.append("sample")
+    if stratum_notes := _stratum_notes(code, strata, data):
+        few_gold.append("stratum")
+    notes += [*few_notes, *stratum_notes]
     z = NormalDist().inv_cdf(1 - (1 - data.settings.confidence) / 2)
     value, variance = _ppi(strata, 0.0 if weight is None else weight)
     classical_value, classical_variance = _ppi(strata, 0.0)
@@ -873,6 +884,7 @@ def _category(data: _Data, code: str, reason: str | None) -> CategoryPrevalence:
         gold_with_code=with_code,
         gold_without_code=data.gold_units - with_code,
         notes=tuple(notes),
+        few_gold=tuple(few_gold),
     )
 
 
