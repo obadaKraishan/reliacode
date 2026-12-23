@@ -22,7 +22,7 @@ from reliacode._markup import MINUS, TIE, Code, Given, Line, Piece, Quoted
 from reliacode.backends import _LOCAL_HOSTS, RequestParameters, Response
 from reliacode.batches import BatchRun
 from reliacode.codebook import Codebook
-from reliacode.coding import CodingRun, UnitPrompt
+from reliacode.coding import CodingRun, Prompt, UnitPrompt
 from reliacode.ledger import LedgerSummary
 from reliacode.prevalence import VariablePrevalence
 from reliacode.reliability import MODEL_CODER, Interval, VariableReliability
@@ -84,6 +84,12 @@ def agreement(percent: float) -> str:
 def money(value: float) -> str:
     """A cost, with two decimals and without its currency."""
     return number(value, 2, 0)
+
+
+def exact(value: float) -> str:
+    """A setting's number as it was sent: "0", "0.7" or "0.1234567"."""
+    short = f"{value:g}"
+    return short if float(short) == value else repr(value)
 
 
 def level(confidence: float) -> str:
@@ -220,6 +226,11 @@ def listed(items: Iterable[Line]) -> Line:
     return tuple(pieces)
 
 
+def words(items: Iterable[str]) -> str:
+    """The same for the package's own words: "a, b and c"."""
+    return "".join(str(piece) for piece in listed((item,) for item in items))
+
+
 def many(count: int, singular: str, plural: str) -> str:
     return f"{count:,} {singular if count == 1 else plural}"
 
@@ -306,13 +317,18 @@ class Names:
         return listed((f"{count:,} for ", *self.variable(name)) for name, count in counts.items())
 
 
-def short_hash(digest: str) -> str:
+def short_hash(digest: str) -> Given:
     """A hash as a sentence gives it: its first 12 digits. The supplement gives all 64."""
     name, _, digits = digest.rpartition(":")
-    return f"{name}:{digits[:12]}"
+    return Given(f"{name}:{digits[:12]}")
 
 
 # A run -----------------------------------------------------------------------------------------
+
+
+def asked_for(prompt: Prompt | UnitPrompt) -> tuple[str, ...]:
+    """The variables that a prompt asks for."""
+    return prompt.variables if isinstance(prompt, UnitPrompt) else (prompt.variable,)
 
 
 @dataclass(frozen=True)
@@ -345,11 +361,8 @@ class Coding:
     @cached_property
     def variables(self) -> tuple[str, ...]:
         """The variables asked for, in the order of the prompts."""
-        names: dict[str, None] = {}
-        for prompt in self.run.prompts:
-            several = isinstance(prompt, UnitPrompt)
-            names |= dict.fromkeys(prompt.variables if several else (prompt.variable,))
-        return tuple(names)
+        names = (name for prompt in self.run.prompts for name in asked_for(prompt))
+        return tuple(dict.fromkeys(names))
 
     @cached_property
     def units(self) -> int:

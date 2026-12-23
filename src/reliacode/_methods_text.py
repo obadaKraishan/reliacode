@@ -1,0 +1,461 @@
+"""The sentences of a methods text: up to three paragraphs, on the coding, the agreement and the
+prevalence.
+
+Each sentence is built from what the records hold. What they do not hold is never said (that
+coders worked independently, or that a sample was random), and what is missing is stated.
+"""
+
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, NamedTuple
+
+from reliacode._markup import Code, Given, Line, Paragraph, Quoted, joined, line
+from reliacode._methods_facts import (
+    MOST_VARIABLES,
+    TEST_ENDPOINT,
+    Coding,
+    Names,
+    Records,
+    Tables,
+    address,
+    as_json,
+    asked_for,
+    day,
+    days,
+    exact,
+    listed,
+    many,
+    model_name,
+    money,
+    served,
+    short_hash,
+    versions,
+    words,
+)
+from reliacode.backends import RequestParameters, Response
+from reliacode.ledger import UNKNOWN_MODEL, LedgerSummary, Totals
+
+#: A setting written as JSON stands in the text up to this length, and else in the supplement.
+_LONGEST_SETTING = 80
+
+
+def paragraphs(records: Records, tables: Tables) -> list[Paragraph]:
+    """The text, with the version of reliacode at its end."""
+    written = [_coding(records, tables)]
+    written[-1].append(_closing(records))
+    return [Paragraph(joined(sentences)) for sentences in written]
+
+
+def _closing(records: Records) -> Line:
+    if records.coding is not None:
+        computed = [("coding", records.coding.run.reliacode_version)]
+        return ("Computed with reliacode ", *versions(computed), ".")
+    # A ledger's summary does not say which version recorded the calls.
+    return ("Reported with reliacode ", Given(records.version), ".")
+
+
+# Coding ----------------------------------------------------------------------------------------
+
+
+def _coding(records: Records, tables: Tables) -> list[Line]:
+    if records.coding is not None:
+        sentences = _run(records, records.coding, tables)
+        if records.ledger is None:
+            sentences.append(("The numbers of calls and tokens and the cost were not given.",))
+        else:
+            sentences += _use(records, records.ledger)
+        return sentences
+    if records.ledger is not None:
+        return [
+            _calls(records, records.ledger, tables),
+            *_use(records, records.ledger),
+            ("The model's settings were not given.",),
+        ]
+    return [("The codes come from ", *_codebook(records.names), ".")]
+
+
+def _codebook(names: Names) -> Line:
+    codebook = names.codebook
+    version: Line = ("no version given",)
+    if codebook.version is not None:
+        version = ("version ", Given(codebook.version))
+    title = Quoted(codebook.title or codebook.name)
+    return ("the codebook ", title, " (", *version, ", ", short_hash(codebook.content_hash()), ")")
+
+
+def _of_the_codebook(names: Names, variables: Sequence[str]) -> Line:
+    """How many of the codebook's variables were coded: "the 2 variables of the codebook ..."."""
+    chosen, every = len(variables), len(names.codebook.variables)
+    if chosen < every:
+        which = f"{chosen:,} of the {every:,} variables of "
+    else:
+        which = "the one variable of " if every == 1 else f"the {every:,} variables of "
+    return (which, *_codebook(names))
+
+
+def _run(records: Records, coding: Coding, tables: Tables) -> list[Line]:
+    """What was coded, by which model, how it was asked, and what came of the answers."""
+    names = records.names
+    if not coding.run.results:
+        nothing = ("The run holds no codes for ", *_codebook(names))
+        return [
+            (*nothing, ", so its model and settings are not known."),
+            *_unanswered(coding),
+        ]
+    done = names.count(coding.units)
+    times = [answer.created_at for answer in coding.answers]
+    when = f" {days(min(times), max(times))} (UTC)"
+    what = _of_the_codebook(names, coding.variables)
+    sentences: list[Line] = []
+    if records.scripted:
+        start = ("A test backend gave scripted answers for ", *done, " and ", *what, when)
+        sentences.append((*start, ", so no model was used."))
+    else:
+        sentences.append((*_models(coding, tables), " coded ", *done, " for ", *what, when, "."))
+        if coding.scripted:
+            some = f"{coding.scripted:,} of the {len(coding.answers):,} answers"
+            sentences.append((f"{some} are scripted answers from a test backend, not a model's.",))
+    if len({coding.codes[name] for name in coding.variables}) > 1:
+        counts = {name: coding.codes[name] for name in coding.variables}
+        start = ("The number of ", names.noun, " with a result differs by variable: ")
+        sentences.append((*start, *names.each(counts), "."))
+    return [
+        *sentences,
+        *_requests(records, coding, tables),
+        *_batches(coding),
+        *_unanswered(coding),
+        _checked(records, coding),
+    ]
+
+
+def _models(coding: Coding, tables: Tables) -> Line:
+    """The model as asked for and as the server named it, as the subject of a sentence."""
+    if len(coding.models) == 1:
+        ((asked, answers),) = coding.models.items()
+        return ("The model ", *_named(asked, answers, tables))
+    if len(coding.models) > MOST_VARIABLES:
+        return (f"{len(coding.models):,} models ({tables.every('settings')})",)
+    shown = []
+    for asked, answers in coding.models.items():
+        others = [name for name in _served_names(answers) if name not in (model_name(asked), None)]
+        named: Line = ()
+        if others:
+            named = (", named ", *listed((name,) for name in others), " by the server")
+        shown.append(
+            (model_name(asked), f" ({many(len(answers), 'answer', 'answers')}", *named, ")")
+        )
+    return ("The models ", *listed(shown))
+
+
+def _served_names(answers: Iterable[Response]) -> dict[Code | None, int]:
+    """The names the server gave the model, as they are printed, each with its answers."""
+    names: dict[Code | None, int] = {}
+    for name, count in served(answers).items():
+        shown = None if name is None else model_name(name)
+        names[shown] = names.get(shown, 0) + count
+    return names
+
+
+def _named(asked: str, answers: Sequence[Response], tables: Tables) -> Line:
+    model = model_name(asked)
+    names = _served_names(answers)
+    if set(names) == {model}:
+        return (model,)
+    if set(names) == {None}:
+        return (model, ", whose name the server did not return,")
+    unnamed = names.pop(None, 0)
+    if len(names) > MOST_VARIABLES:
+        return (
+            model,
+            f", which the server gave {len(names):,} names ({tables.every('settings')}),",
+        )
+    if len(names) == 1 and not unnamed:
+        return (model, ", which the server named ", *names, ",")
+    shown = []
+    for name, count in names.items():
+        answered = f"{count:,}" if shown else many(count, "answer", "answers")
+        shown.append((name, f" in {answered}"))
+    left = f" and left unnamed in {unnamed:,}" if unnamed else ""
+    return line(model, ", which the server named ", listed(shown), left, ",")
+
+
+# The settings of the requests
+
+
+class _Setting(NamedTuple):
+    """A setting that the text gives when it was sent."""
+
+    #: Its name, for a setting that differs between requests.
+    name: str
+    #: Its value, or ``None`` when it was not sent.
+    value: Callable[[RequestParameters], Any]
+    #: How a sentence gives the value.
+    shown: Callable[[Any], Line]
+
+
+def _as_code(name: str, value: object) -> Line:
+    """A setting whose value is JSON, or where to find it when it is long."""
+    shown = as_json(value)
+    if len(shown) > _LONGEST_SETTING:
+        return (f"{name} given in the supplement",)
+    return (f"{name} ", Code(shown))
+
+
+def _extra(fields: dict[str, Any]) -> Line:
+    return _as_code(f"the extra request {'field' if len(fields) == 1 else 'fields'}", fields)
+
+
+_SETTINGS = (
+    _Setting("the temperature", lambda p: p.temperature, lambda v: (f"temperature {exact(v)}",)),
+    _Setting("the seed", lambda p: p.seed, lambda v: (f"seed {v}",)),
+    _Setting(
+        "the limit on output tokens",
+        lambda p: p.max_tokens,
+        lambda v: (f"at most {many(v, 'output token', 'output tokens')}",),
+    ),
+    _Setting(
+        "the JSON Schema",
+        lambda p: p.structured_output or None,
+        lambda _: ("a JSON Schema for the answer",),
+    ),
+    _Setting("the effort", lambda p: p.effort, lambda v: ("effort ", Code(v))),
+    _Setting(
+        "the thinking setting",
+        lambda p: p.thinking,
+        lambda v: _as_code("the thinking setting", v),
+    ),
+    _Setting("the extra request fields", lambda p: p.extra_body or None, _extra),
+    _Setting("the API version", lambda p: p.api_version, lambda v: ("API version ", Given(v))),
+)
+
+
+def _where(endpoint: str) -> Line:
+    """Where a request went: a hosted service by its name, and any other server by its kind."""
+    if endpoint == TEST_ENDPOINT:
+        return ("a test backend",)
+    found = address(endpoint)
+    if not found.web:
+        return ("a server whose endpoint is not a web address",)
+    return ("a local server",) if found.host is None else (Given(found.host),)
+
+
+def _requests(records: Records, coding: Coding, tables: Tables) -> list[Line]:
+    """What each request held, where it went and with which settings."""
+    names = records.names
+    asked = "asked for one variable"
+    if any(len(asked_for(prompt)) > 1 for prompt in coding.run.prompts):
+        every = len(coding.variables) == len(names.codebook.variables)
+        asked = f"asked for all {'the' if every else 'of these'} variables"
+    start: Line = ("Each request held one of the ", names.noun)
+    prompts = _prompts(names, coding, tables)
+    if records.scripted:
+        return [(*start, f" and {asked}", *prompts, ".")]
+    used = [group.parameters for group in coding.groups]
+    differing: list[str] = []
+    places = {_where(parameters.endpoint) for parameters in used}
+    if len(places) == 1:
+        sentence = (*start, f", {asked} and went to ", *places.pop())
+    else:
+        differing.append("the server")
+        sentence = (*start, f" and {asked}")
+    sent: list[Line] = []
+    for setting in _SETTINGS:
+        values = [setting.value(parameters) for parameters in used]
+        if any(value != values[0] for value in values):
+            differing.append(setting.name)
+        elif values[0] is not None:
+            sent.append(setting.shown(values[0]))
+    if sent:
+        sentence += (", with ", *listed(sent))
+    sentence += prompts
+    if all(parameters.temperature is None for parameters in used):
+        sentence += ("; no temperature was sent",)
+    sentences = [(*sentence, ".")]
+    if differing:
+        which = words(differing)
+        where = f"differed between requests ({tables.every('settings')})."
+        sentences.append((f"{which[0].upper()}{which[1:]} {where}",))
+    return sentences
+
+
+def _prompts(names: Names, coding: Coding, tables: Tables) -> Line:
+    """The hashes of the prompts, in brackets."""
+    prompts = coding.run.prompts
+    if len(prompts) == 1:
+        return (" (prompt ", short_hash(prompts[0].hash), ")")
+    if len(prompts) > MOST_VARIABLES:
+        return (f" (the prompts' hashes are in {tables.every('settings')})",)
+    hashes = [
+        (short_hash(prompt.hash), " for ", *names.variables(asked_for(prompt)))
+        for prompt in prompts
+    ]
+    return (" (prompts ", *listed(hashes), ")")
+
+
+# Batches, second asks and missing codes
+
+
+def _batches(coding: Coding) -> list[Line]:
+    api = "the Message Batches API"
+    ended = "an answer's day is the day its batch ended"
+    if coding.batch is not None and coding.batch.batches:
+        count = many(len(coding.batch.batches), "batch", "batches")
+        return [(f"The requests went as {count} through {api}; {ended}.",)]
+    if not coding.batch_ids:
+        return []
+    batched = sum(1 for answer in coding.answers if answer.batch_id is not None)
+    every = len(coding.answers)
+    which = "The answers" if batched == every else f"{batched:,} of the {every:,} answers"
+    count = many(coding.batch_ids, "batch", "batches")
+    left = "requests that got no answer are not in the run given"
+    return [(f"{which} came from {count} of {api}; {ended}, and {left}.",)]
+
+
+#: Why a batch's request got no usable answer, for one request and for several.
+FAILURES = {
+    "expired": ("expired", "expired"),
+    "errored": ("failed with an error", "failed with an error"),
+    "canceled": ("was canceled", "were canceled"),
+    "unexpected_answer": ("got something other than a message",) * 2,
+    "missing": ("was not in the results", "were not in the results"),
+}
+
+
+def unanswered(coding: Coding) -> dict[str, int]:
+    """The batch requests that got no usable answer, by reason."""
+    failed = coding.batch.failed if coding.batch is not None else ()
+    reasons = [failure.reason for failure in failed]
+    return {reason: reasons.count(reason) for reason in FAILURES if reason in reasons}
+
+
+def _unanswered(coding: Coding) -> list[Line]:
+    reasons = unanswered(coding)
+    if not reasons:
+        return []
+    every = sum(reasons.values())
+    shown = [
+        (f"{count:,} {FAILURES[reason][0 if count == 1 else 1]}",)
+        for reason, count in reasons.items()
+    ]
+    count = many(every, "request", "requests")
+    asked = "The codes it asked for are" if every == 1 else "The codes they asked for are"
+    return [(f"{count} got no usable answer: ", *listed(shown), f". {asked} not counted here.")]
+
+
+def _checked(records: Records, coding: Coding) -> Line:
+    """The check of each answer, the second asks and the missing codes."""
+    rules = len(coding.rules)
+    against = f" and {many(rules, 'rule', 'rules')} across variables" if rules else ""
+    start = f"Each answer was checked against the codebook's codes{against}: "
+    again, first = coding.asked_again, len(coding.requests)
+    gone, every = sum(coding.missing.values()), len(coding.run.results)
+    missing = f"{gone:,} of the {every:,} codes {'is' if gone == 1 else 'are'} missing"
+    if again:
+        as_given = "as it was" if again == 1 else "as they were"
+        who = "the test backend" if records.scripted else "the model"
+        more = coding.most_asks - 1
+        times = "once more" if more == 1 else f"again, up to {more:,} times"
+        return (
+            f"{start}{again:,} of the {first:,} first answers could not be used {as_given} and "
+            f"{who} was asked {times}, and {missing if gone else 'no code is missing'}.",
+        )
+    if gone:
+        return (f"{start}{missing}, and no second answer was asked for.",)
+    return (f"{start}every first answer could be used, and no code is missing.",)
+
+
+# Calls, tokens and cost
+
+
+def _calls(records: Records, ledger: LedgerSummary, tables: Tables) -> Line:
+    """Where the calls of a ledger went, when no run is given to say it."""
+    names = records.names
+    if ledger.first_at is None or ledger.last_at is None:
+        return ("The codes come from ", *_codebook(names), ".")
+    models: Line = (f"{len(ledger.by_model):,} models ({tables.number('calls')})",)
+    if len(ledger.by_model) <= MOST_VARIABLES:
+        models = listed(_called(name, ledger) for name in ledger.by_model)
+    when = f" {days(ledger.first_at, ledger.last_at)} (UTC), for "
+    return ("The calls went to ", *models, when, *_of_the_codebook(names, records.coded), ".")
+
+
+def _called(name: str, ledger: LedgerSummary) -> Line:
+    """One model of a ledger: as asked for, as served, and its calls when there are others."""
+    totals = ledger.by_model[name]
+    model: Line = (model_name(name),)
+    if name == UNKNOWN_MODEL:
+        model = ("a model whose name was not recorded",)
+    given = [(each,) for each in dict.fromkeys(map(model_name, ledger.served_as.get(name, ())))]
+    others = [each for each in given if each != model]
+    if len(ledger.by_model) > 1:
+        named = (", named ", *listed(others), " by the server") if others else ()
+        return (*model, f" ({many(totals.calls, 'call', 'calls')}", *named, ")")
+    if others:
+        return (*model, ", which the server named ", *listed(others), ",")
+    if not given and name != UNKNOWN_MODEL and totals.calls > totals.failed:
+        return (*model, ", whose name the server did not return,")
+    return model
+
+
+def _use(records: Records, ledger: LedgerSummary) -> list[Line]:
+    """The calls, the tokens and the cost, and the calls that these leave out."""
+    total = ledger.total
+    if not total.calls:
+        return [("The ledger holds no calls.",)]
+    took = f"The {'test' if records.scripted else 'coding'} took "
+    calls = many(total.calls, "call", "calls")
+    if total.input_tokens is None or total.output_tokens is None:
+        none = "It has no" if total.calls == 1 else "None of them has"
+        none = f"{none} token counts, so no tokens or cost are reported."
+        return [(f"{took}{calls}.",), (none,), *_difference(records, total)]
+    tokens = many(total.output_tokens, "output token", "output tokens")
+    counted = f"{took}{calls} with {total.input_tokens:,} input and {tokens}"
+    sentences: list[Line]
+    if ledger.prices is None:
+        sentences = [(f"{counted}.",), ("No prices were given, so no cost is reported.",)]
+    elif total.cost is None:
+        none = "None of the calls could be priced, so no cost is reported."
+        sentences = [(f"{counted}.",), (none,)]
+    else:
+        currency, read_on = Given(ledger.prices.currency), day(ledger.prices.read_on)
+        cost = (f", and cost {money(total.cost)} ", currency, f" at the prices read on {read_on}.")
+        sentences = [(counted, *cost)]
+    left = _left_out(total, priced=total.cost is not None)
+    return [*sentences, *left, *_difference(records, total)]
+
+
+def _left_out(total: Totals, *, priced: bool) -> list[Line]:
+    """The calls that the tokens, or the cost, leave out."""
+    uncounted, failed = total.calls_without_tokens, total.failed
+    unpriced = total.calls_without_cost if priced else uncounted
+    if failed == uncounted:
+        which = f"{many(failed, 'failed call', 'failed calls')}, which could not be counted"
+    elif failed:
+        which = f"{uncounted:,} calls that could not be counted, {failed:,} of them failed"
+    else:
+        which = f"{many(uncounted, 'call', 'calls')} whose tokens the server did not report"
+    if unpriced == uncounted:
+        what = "The tokens and the cost leave out" if priced else "The tokens leave out"
+        return [(f"{what} {which}.",)] if uncounted else []
+    cost = f"cost leaves out {many(unpriced, 'call', 'calls')}, which could not be"
+    if not uncounted:
+        return [(f"The {cost} priced.",)]
+    return [(f"The tokens leave out {which}, and the {cost} counted or priced.",)]
+
+
+def _difference(records: Records, total: Totals) -> list[Line]:
+    """Whether the ledger's figures are for this run alone and for all of it."""
+    if records.coding is None:
+        return []
+    held, expected = total.calls - total.failed, records.coding.expected_calls
+    if held == expected:
+        return []
+    # An answer whose second ask failed in a batch is in the ledger, but not in the run.
+    whole = expected == len(records.coding.answers)
+    of_run = "the run" if whole else "the run's requests got"
+    but = "also cover calls outside the run" if held > expected else "do not cover the whole run"
+    return [
+        (
+            f"The ledger holds {many(held, 'answered call', 'answered calls')} and {of_run} "
+            f"{many(expected, 'answer', 'answers')}, so these figures {but}.",
+        )
+    ]

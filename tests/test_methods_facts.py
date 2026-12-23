@@ -99,6 +99,10 @@ def shown(line: Line) -> str:
         (facts.money(1234.5), "1,234.50"),
         (facts.money(0.004), "below 0.01"),
         (facts.money(0.0), "0.00"),
+        (facts.exact(0.0), "0"),
+        (facts.exact(0.7), "0.7"),
+        (facts.exact(1), "1"),
+        (facts.exact(0.12345678), "0.12345678"),
         (facts.level(0.95), "95%"),
         (facts.level(0.975), "97.5%"),
         (facts.level(0.57), "57%"),
@@ -126,6 +130,11 @@ def test_counts_take_the_singular_for_one() -> None:
         "1 call",
         "2,033 calls",
     ]
+
+
+def test_words_in_a_row() -> None:
+    shown = [facts.words(["a", "b", "c"][:count]) for count in (1, 2, 3)]
+    assert shown == ["a", "a and b", "a, b and c"]
 
 
 def test_a_setting_is_written_as_json_with_its_own_letters() -> None:
@@ -279,7 +288,8 @@ def test_versions_are_named_with_their_parts_when_they_differ() -> None:
 
 
 def test_a_hash_is_shortened_to_12_digits() -> None:
-    assert facts.short_hash("sha256:" + "0123456789abcdef" * 4) == "sha256:0123456789ab"
+    digest = "sha256:" + "0123456789abcdef" * 4
+    assert facts.short_hash(digest) == Given("sha256:0123456789ab")
 
 
 def test_given_text_is_never_read_as_the_packages_own_words() -> None:
