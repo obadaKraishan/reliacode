@@ -6,6 +6,7 @@ unescaped sign of markup, or a LaTeX command that is not on the list."""
 
 import re
 import string
+from typing import NamedTuple
 
 #: A text with every character that means something in Markdown or LaTeX, alone and in the
 #: places where it would do most.
@@ -36,6 +37,32 @@ def words_of_markdown(source: str) -> list[str]:
             seen.append(_markdown_inline(re.sub(r"\A(#{1,3}|-) ", "", text)))
     assert not fence, "a listing has no end"
     return " ".join(seen).split()
+
+
+class ShownTable(NamedTuple):
+    """A table as its reader sees it."""
+
+    title: str
+    headings: list[str]
+    rows: list[list[str]]
+
+
+def tables_of_markdown(source: str) -> dict[str, ShownTable]:
+    """The tables of a document in Markdown, by their numbers, such as "S1"."""
+    tables: dict[str, ShownTable] = {}
+    number = ""
+    for text in re.sub(r"(?ms)^(`{3,})text$.*?^\1$", "", source).splitlines():
+        if start := re.fullmatch(r"\*\*Table (S\d+)\.\*\* (.*)", text):
+            number = start[1]
+            tables[number] = ShownTable(_markdown_inline(start[2]), [], [])
+        elif text.startswith("| ") and not text.startswith(("| :-", "| -")):
+            cells = [" ".join(_markdown_inline(cell).split()) for cell in markdown_cells(text)]
+            _, headings, rows = tables[number]
+            if headings:
+                rows.append(cells)
+            else:
+                headings += cells
+    return tables
 
 
 def markdown_cells(row: str) -> list[str]:
@@ -168,6 +195,8 @@ def words_of_latex(source: str) -> list[str]:
     row_end = r"\\(tabularnewline|toprule|midrule|bottomrule|endhead|item|par)"
     taken = re.search(row_end + r"\s*(\\ragged(right|left))?\s*[\[*]", source)
     assert not taken, f"a command would take the sign after it: {taken}"
+    dropped = re.search(r"\\ragged(right|left) *[-+.,\d]", source)
+    assert not dropped, f"pandoc would drop the number after the command: {dropped}"
     return "".join(seen).split()
 
 

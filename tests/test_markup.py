@@ -169,8 +169,8 @@ def test_a_cell_or_an_item_that_starts_with_a_bracket_or_a_star_is_guarded_in_la
         r"| \*starred | \* |",
     ]
     assert in_latex.splitlines()[-5:-3] == [
-        r"\raggedright {}[off-topic] & \raggedright {}[0.90, 0.98] \tabularnewline",
-        r"\raggedright {}*starred & \raggedright {}* \tabularnewline",
+        r"\raggedright{}[off-topic] & \raggedright{}[0.90, 0.98] \tabularnewline",
+        r"\raggedright{}*starred & \raggedright{}* \tabularnewline",
     ]
     assert r"\item {}[off-topic]" in both(Bullets(((Given("[off-topic]"),),)))[1]
     assert both(Listing("[off-topic]\n*starred"))[1].splitlines()[1:3] == [
@@ -199,14 +199,14 @@ def test_a_table_in_both_formats() -> None:
         "\\begin{longtable}{p{\\dimexpr 0.60\\linewidth-2\\tabcolsep\\relax}"
         "p{\\dimexpr 0.40\\linewidth-2\\tabcolsep\\relax}}\n"
         "\\multicolumn{2}{p{\\dimexpr \\linewidth-2\\tabcolsep\\relax}}"
-        "{\\raggedright \\textbf{Table~S2.} Codes of ``Form''} \\tabularnewline\n"
+        "{\\raggedright{}\\textbf{Table~S2.} Codes of ``Form''} \\tabularnewline\n"
         "\\toprule\n"
-        "\\raggedright Code & \\raggedleft Weight, $\\lambda$ \\tabularnewline\n"
+        "\\raggedright{}Code & \\raggedleft{}Weight, $\\lambda$ \\tabularnewline\n"
         "\\midrule\n"
         "\\endhead\n"
-        "\\raggedright ``Lying'' (\\texttt{lying})$\\dagger$ & "
-        "\\raggedleft $-$0.04 [0.10,~0.20] \\tabularnewline\n"
-        "\\raggedright ``None'' &  \\tabularnewline\n"
+        "\\raggedright{}``Lying'' (\\texttt{lying})$\\dagger$ & "
+        "\\raggedleft{}$-$0.04 [0.10,~0.20] \\tabularnewline\n"
+        "\\raggedright{}``None'' &  \\tabularnewline\n"
         "\\bottomrule\n"
         "\\end{longtable}\n"
         "\\addtocounter{table}{-1}}\n"
@@ -303,6 +303,7 @@ def test_the_markdown_reader_refuses_a_sign_that_is_not_escaped(text: str) -> No
         r"\begin{itemize}",
         r'a "b"',
         "\\begin{itemize}\n\\item [a]\n\\end{itemize}",
+        r"{\raggedleft 2,000}",
     ],
 )
 def test_the_latex_reader_refuses_what_would_not_compile_or_would_be_lost(text: str) -> None:
@@ -314,6 +315,6 @@ def test_the_latex_reader_counts_the_cells_of_each_row() -> None:
     text = latex([table((("a",), ("b",)))])
     assert words_of_latex(text)[-2:] == ["a", "b"]
     with pytest.raises(AssertionError):
-        words_of_latex(text.replace(r"\raggedright a & ", ""))
+        words_of_latex(text.replace(r"\raggedright{}a & ", ""))
     assert re.search(r"\| a \| b \|", markdown([table((("a",), ("b",)))]))
     assert markdown_cells(r"| a\|b | c |") == [r" a\|b ", " c "]

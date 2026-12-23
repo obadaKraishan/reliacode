@@ -317,16 +317,18 @@ def _latex_line(pieces: Line, *, in_table: bool = False) -> str:
 
 
 def _guarded(text: str) -> str:
-    """Text after the end of a table's row, an ``\\item`` or a line of a listing, whose first
-    "[" or "*" could be read as part of that command."""
+    """Text after an ``\\item`` or a line of a listing, whose first "[" or "*" could be read as
+    part of the command before it."""
     return f"{{}}{text}" if text.startswith(("[", "*")) else text
 
 
 def _latex_table(table: Table) -> str:
     def cell(content: Line, right: bool) -> str:
-        side = r"\raggedleft" if right else r"\raggedright"
-        text = _guarded(_latex_line(content, in_table=True))
-        return f"{side} {text}" if text else ""
+        # The "{}" keeps the end of the row before from taking a first "[" or "*". It also keeps
+        # the number for those who convert the file: pandoc drops one right after the command.
+        side = r"\raggedleft{}" if right else r"\raggedright{}"
+        text = _latex_line(content, in_table=True)
+        return f"{side}{text}" if text else ""
 
     def row(cells: Iterable[Line]) -> str:
         sides = zip(cells, table.columns, strict=True)
@@ -336,7 +338,8 @@ def _latex_table(table: Table) -> str:
     widths = "".join(
         rf"p{{\dimexpr {column.share:.2f}\linewidth-2\tabcolsep\relax}}" for column in table.columns
     )
-    title = rf"\raggedright \textbf{{{table.number.replace(' ', '~')}.}} {_latex_line(table.title)}"
+    number = table.number.replace(" ", "~")
+    title = rf"\raggedright{{}}\textbf{{{number}.}} {_latex_line(table.title)}"
     lines = [
         r"{\small\setlength{\tabcolsep}{4pt}",
         rf"\begin{{longtable}}{{{widths}}}",
