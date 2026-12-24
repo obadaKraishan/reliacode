@@ -2,3 +2,15 @@
 div.math {
   padding: 0.5rem 0;
 }
+
+/* No line under a name in dark code, where it would look like a link. */
+.highlight span {
+  text-decoration: none !important;
+}
+
+/* On a phone, smaller letters let most tables fit the window. The others scroll sideways. */
+@media (max-width: 46em) {
+  table.docutils {
+    font-size: 87.5%;
+  }
+}
