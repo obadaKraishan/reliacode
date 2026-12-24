@@ -301,6 +301,11 @@ def test_versions_are_named_with_their_parts_when_they_differ() -> None:
     )
 
 
+def test_a_count_at_the_start_of_a_sentence_is_never_a_figure() -> None:
+    assert [facts.starting(count) for count in (1, 6, 9)] == ["One", "Six", "Nine"]
+    assert [facts.starting(count) for count in (10, 2031)] == ["In all, 10", "In all, 2,031"]
+
+
 def test_a_hash_is_shortened_to_12_digits() -> None:
     digest = "sha256:" + "0123456789abcdef" * 4
     assert facts.short_hash(digest) == Hash("sha256:0123456789ab")

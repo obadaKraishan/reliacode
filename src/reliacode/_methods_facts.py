@@ -240,6 +240,14 @@ def many(count: int, singular: str, plural: str) -> str:
     return f"{count:,} {singular if count == 1 else plural}"
 
 
+_FIRST_WORDS = ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")
+
+
+def starting(count: int) -> str:
+    """A count at the start of a sentence, which is never a figure: "Six", or "In all, 12"."""
+    return _FIRST_WORDS[count - 1] if count <= len(_FIRST_WORDS) else f"In all, {count:,}"
+
+
 def as_json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)
 

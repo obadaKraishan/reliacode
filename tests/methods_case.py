@@ -268,7 +268,8 @@ def written(
     codebook: Codebook = CODEBOOK, units: str = "comments", **inputs: object
 ) -> MethodsText:
     """What methods_text() writes, once both formats are found to say the same words, the tables
-    to be numbered in order, and the text to point to tables that exist."""
+    to be numbered in order, the text to point to tables that exist, and no sentence of the text
+    or of the supplement's paragraphs to start with a figure."""
     made = methods_text(codebook, units=units, **inputs)
     same_words(made.text_markdown, made.text_latex)
     same_words(made.supplement_markdown, made.supplement_latex)
@@ -276,6 +277,10 @@ def written(
     assert titles == [str(number) for number in range(1, len(titles) + 1)]
     pointers = re.findall(r"\bTables? (S\d+(?:(?:, | and | to )S\d+)*)", made.text_markdown)
     assert {*re.findall(r"\d+", " ".join(pointers))} <= {*titles}
+    outside = re.sub(r"(?ms)^(`{3,})text$.*?^\1$", "", made.supplement_markdown)
+    prose = re.findall(r"(?m)^(?![|#-]|\*\*Table).+", f"{made.text_markdown}\n{outside}")
+    figures_first = re.findall(r"(?m)(?:^|\. )(\d.*)", "\n".join(prose))
+    assert not figures_first, f"a sentence starts with a figure: {figures_first}"
     return made
 
 
