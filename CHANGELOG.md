@@ -260,6 +260,15 @@ All notable changes to this project are recorded here. The format follows
   - `docs/methods.md`: an example, what each record adds, how figures are rounded, what to read
     before publishing, a minimal LaTeX document, and tables of what the text covers of the GUIDE-LLM
     checklist (Feuerriegel et al., 2026) and of Lombard, Snyder-Duch and Bracken (2002).
+- Documentation site at <https://obadakraishan.github.io/reliacode/>, built from `docs/` with Sphinx:
+  - A quickstart, from an empty folder to a methods text, with a small model on your own computer.
+  - A reference of every public name, written from the docstrings. Every parameter and every field of
+    a record now has a description there, and every function has an example with its output.
+  - A page on privacy (where the texts go, and what the files keep) and one on citing reliacode.
+  - The tests run the quickstart and the reference's examples. The site is built on every pull
+    request, where a test makes sure that its pages load nothing from another host.
+  - Building the site needs Python 3.13 and the new dependency group `docs`. Using reliacode needs
+    neither.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,
@@ -290,6 +299,8 @@ All notable changes to this project are recorded here. The format follows
 - The README's AI-use disclosure now describes the actual workflow: the author directs the work
   and reviews changes, and changes are not each reviewed before they are committed.
 - The package description now matches the repository description.
+- The README, the guides, the docstrings and one error message now name `granite4:3b` as the example
+  of a model on your own computer.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

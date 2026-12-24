@@ -1,0 +1,63 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On a pull request, a new commit replaces a build that still runs. On main, each site goes online
+# before the next one is built.
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  site:
+    name: Site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Sphinx needs a newer Python than the package does.
+      - name: Set up uv and Python 3.13
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the project and Sphinx
+        run: uv sync --locked --group docs
+
+      - name: Build the site (Sphinx)
+        run: uv run --group docs sphinx-build -n -W --keep-going -b html docs docs/_build/html
+
+      - name: Test the built site (pytest)
+        env:
+          RELIACODE_SITE: docs/_build/html
+        run: uv run --group docs pytest tests/test_built_site.py
+
+      - name: Hand the site to the next job
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/_build/html
+
+  # Only this job may write to GitHub Pages, and it runs on main only.
+  deploy:
+    name: Deploy
+    needs: site
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Put the site online
+        id: deployment
+        uses: actions/deploy-pages@v5

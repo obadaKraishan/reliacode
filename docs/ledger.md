@@ -217,7 +217,7 @@ at the price for their time to live, and the cache reads at the read price. Its 
 at the output price, and a call in a batch gets the batch discount. A cost that cannot be known
 is `None`, never a guess, for instance when caching was asked for and the server did not say
 what it did. For an example with Claude Haiku 5.5's prices, see
-[backends.md](backends.md#an-example-from-start-to-finish-one-call-per-text-cached).
+[Backends](backends.md#an-example-from-start-to-finish-one-call-per-text-cached).
 
 The ledger keeps tokens and not costs, so the costs can always be worked out again from the
 file and a price table. If a price was wrong, summarize the file again with the corrected table:
@@ -326,4 +326,4 @@ example-hosted-model-2026-10 (31 second asks, 2 failed calls), with 1.9 million 
 output tokens; at the prices read on 19 November 2026, this cost about 1.01 USD."
 
 `reliacode.methods_text()` writes such sentences from the ledger's summary, with a table of the
-calls, tokens and cost of each model for the supplement: see [docs/methods.md](methods.md).
+calls, tokens and cost of each model for the supplement: see [Methods text](methods.md).

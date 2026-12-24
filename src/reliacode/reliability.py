@@ -44,7 +44,14 @@ class _Record(BaseModel):
 
 
 class CodedValue(_Record):
-    """One coder's value for one unit and variable. ``value`` is ``None`` when it is missing."""
+    """One coder's value for one unit and variable.
+
+    Attributes:
+        unit: the unit's id, as text.
+        coder: the coder's name.
+        variable: the variable's name.
+        value: the code that the coder gave, or ``None`` when it is missing.
+    """
 
     unit: str
     coder: str
@@ -57,6 +64,9 @@ class Codes(_Record):
 
     Build it with :func:`read_codes`, which checks every value against the codebook. Unit ids
     are text, so the text with id 7 in a run and the unit "7" in a CSV file are the same unit.
+
+    Attributes:
+        values: every value, the missing ones included.
     """
 
     values: tuple[CodedValue, ...]
@@ -98,7 +108,12 @@ class Codes(_Record):
 
 
 class CodesError(ValueError):
-    """The codes could not be read, or do not fit the codebook. ``problems`` lists every one."""
+    """The codes could not be read, or do not fit the codebook. The message lists the problems.
+
+    Attributes:
+        problems (tuple[Problem, ...]): every problem found, in file order.
+        source (str | None): the path of the codes' file, or ``None`` when there is no file.
+    """
 
     def __init__(self, problems: Sequence[Problem], source: str | None = None) -> None:
         self.problems = tuple(problems)
@@ -132,7 +147,7 @@ def read_codes(
             NaN), never a category.
         run: a :class:`~reliacode.CodingRun` from :func:`reliacode.code`, whose model becomes
             the coder ``"model"``, or a mapping from coder names to runs, such as
-            ``{"qwen3": run_a, "gemma3": run_b}``, to compare models. A code that could not be
+            ``{"granite4": run_a, "gemma3": run_b}``, to compare models. A code that could not be
             obtained is a missing value. A run's unit ids are the ids its texts had: positions
             0, 1, 2 for a list of texts, or the keys of a mapping.
 
@@ -143,6 +158,15 @@ def read_codes(
             with its line, unit, coder and variable.
         FileNotFoundError: there is no file at ``source``.
         TypeError: the arguments are not as described.
+
+    Example:
+        The people's codes come from a CSV file, and the model's from its run:
+
+        >>> codes = reliacode.read_codes(codebook, "codes.csv", run=run)
+        >>> codes.coders
+        ('ben', 'maya', 'model')
+        >>> codes.rows()[0]
+        {'unit': 'c01', 'coder': 'maya', 'variable': 'stance', 'value': 'support'}
     """
     if not isinstance(codebook, Codebook):
         raise TypeError(
@@ -450,8 +474,14 @@ CONFIDENCE = 0.95
 
 
 class Interval(_Record):
-    """A percentile bootstrap interval: the middle ``confidence`` share of the values the
-    resamples gave. ``defined_resamples`` counts the resamples that gave a value."""
+    """A percentile bootstrap interval: the middle share of the values that the resamples gave.
+
+    Attributes:
+        low: the lower end.
+        high: the upper end.
+        confidence: the confidence level, as a share, such as 0.95.
+        defined_resamples: how many resamples gave a value.
+    """
 
     low: float
     high: float
@@ -462,10 +492,22 @@ class Interval(_Record):
 class Agreement(_Record):
     """One agreement coefficient for one variable, with what to read it against.
 
-    ``value`` is ``None`` when the coefficient is not defined for these codes, and ``reason``
-    then says why. ``units`` and ``pairable_values`` count what the figure is computed on.
-    ``percent_agreement`` (0 to 100) and each coder's counts and shares of each code, over the
-    same values, show how common each code is, so a high or low figure can be read against them.
+    The percent agreement and each coder's counts and shares are over the same values as the
+    coefficient. They show how common each code is, so a high or low figure can be read against
+    them.
+
+    Attributes:
+        coefficient: ``"krippendorff_alpha"`` or ``"cohen_kappa"``.
+        value: the coefficient, or ``None`` when it is not defined for these codes.
+        reason: why there is no value, or ``None`` when there is one.
+        interval: the bootstrap interval, or ``None`` when there is none.
+        notes: what to know when you read the figure and its interval, as sentences.
+        units: how many units the figure is computed on.
+        pairable_values: how many values these units have.
+        percent_agreement: how many of a hundred pairs of values agree, or ``None`` when there are
+            no pairs. It is not corrected for chance.
+        coder_counts: for each coder, how often the coder gave each code.
+        coder_shares: the same counts as shares of the coder's values.
     """
 
     coefficient: Literal["krippendorff_alpha", "cohen_kappa"]
@@ -483,7 +525,19 @@ class Agreement(_Record):
 class VariableReliability(_Record):
     """How far the coders agree on one variable.
 
-    ``kappa`` is ``None`` unless exactly two coders are compared, and ``notes`` then says so.
+    Attributes:
+        variable: the variable's name.
+        type: the level of measurement, ``"nominal"`` or ``"ordinal"``.
+        coders: the coders compared, sorted by name.
+        alpha: Krippendorff's alpha.
+        kappa: Cohen's kappa, or ``None`` when not exactly two coders are compared.
+        notes: what to know about the comparison, such as why there is no kappa.
+        resamples: how many bootstrap resamples were drawn.
+        seed: the seed of the random draws.
+        confidence: the confidence level of the intervals, as a share.
+        method: how the intervals were made.
+        codebook_hash: the codebook's content hash.
+        reliacode_version: the version of reliacode that computed the figures.
     """
 
     variable: str
@@ -538,6 +592,17 @@ def variable_reliability(
         CodesError: a value is not one of the variable's codes.
         KeyError: the codebook has no variable with that name.
         TypeError, ValueError: the other arguments are not as described.
+
+    Example:
+        >>> result = reliacode.variable_reliability(
+        ...     codebook, codes, "stance", coders=["ben", "maya"], seed=1
+        ... )
+        >>> round(result.alpha.value, 2), round(result.kappa.value, 2)
+        (0.88, 0.88)
+        >>> round(result.alpha.interval.low, 2), round(result.alpha.interval.high, 2)
+        (0.6, 1.0)
+        >>> round(result.alpha.percent_agreement), result.alpha.units
+        (92, 12)
     """
     from reliacode import __version__  # here, because the package imports this module
 
@@ -571,7 +636,20 @@ def variable_reliability(
 
 
 class CodebookReliability(_Record):
-    """How far the coders agree on each variable of a codebook, all with the same seed."""
+    """How far the coders agree on each variable of a codebook, all with the same seed.
+
+    Attributes:
+        codebook_name: the codebook's name.
+        codebook_version: the codebook's own version, or ``None``.
+        codebook_hash: the codebook's content hash.
+        coders: every coder compared on at least one variable, sorted by name.
+        variables: one result per variable.
+        resamples: how many bootstrap resamples were drawn.
+        seed: the seed of the random draws.
+        confidence: the confidence level of the intervals, as a share.
+        method: how the intervals were made.
+        reliacode_version: the version of reliacode that computed the figures.
+    """
 
     codebook_name: str
     codebook_version: str | None = None
@@ -585,7 +663,14 @@ class CodebookReliability(_Record):
     reliacode_version: str
 
     def variable(self, name: str) -> VariableReliability:
-        """The result for the variable called ``name``."""
+        """The result for the variable called ``name``.
+
+        Args:
+            name: the variable's name.
+
+        Raises:
+            KeyError: there is no result for this variable. The message lists those there are.
+        """
         for result in self.variables:
             if result.variable == name:
                 return result
@@ -637,13 +722,25 @@ def codebook_reliability(
         codes: the codes to compare, from :func:`read_codes`.
         variables: the name of one variable, or a list of names. All variables by default, in
             codebook order; a variable without codes gets a result that says so.
-        coders, resamples, seed, confidence: as in :func:`variable_reliability`. When no seed
-            is given, one is drawn and used for every variable.
+        coders: the coders to compare. By default, every coder with codes for a variable.
+        resamples: how many bootstrap resamples to draw (2,000 by default). With 0 there is no
+            interval.
+        seed: the seed of the random draws. When it is left out, one is drawn and used for every
+            variable.
+        confidence: the confidence level of the intervals, as a share: 0.95 by default.
 
     Raises:
         CodesError: a value is not one of its variable's codes.
         KeyError: the codebook has no variable with a name given.
         TypeError, ValueError: the other arguments are not as described.
+
+    Example:
+        The two people and the model together. Kappa compares two coders only, so there is none:
+
+        >>> result = reliacode.codebook_reliability(codebook, codes, seed=1)
+        >>> for row in result.table():
+        ...     print(row["variable"], row["units"], round(row["alpha"], 2), row["kappa"])
+        stance 12 0.75 None
     """
     from reliacode import __version__  # here, because the package imports this module
 

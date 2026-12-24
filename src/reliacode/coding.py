@@ -83,7 +83,18 @@ class _Record(BaseModel):
 
 
 class Prompt(_Record):
-    """The prompt for one variable, as it is sent, with its hash."""
+    """The prompt for one variable, as it is sent, with its hash.
+
+    Attributes:
+        variable: the variable that the prompt asks about.
+        system: the instructions and the codebook's text, sent as the system message.
+        user_template: the message that carries each text, in the place of ``{text}``.
+        retry_template: the message that asks again after an answer that cannot be used. It names
+            the ``{problem}`` and the ``{codes}``.
+        json_schema: the JSON Schema of the answer.
+        hash: the prompt's hash. It covers the system message, both templates, the JSON Schema and
+            the version of the prompt recipe.
+    """
 
     variable: str
     system: str
@@ -93,7 +104,11 @@ class Prompt(_Record):
     hash: str
 
     def messages(self, text: str) -> list[dict[str, str]]:
-        """The chat messages that ask for the code of ``text``."""
+        """The chat messages that ask for the code of a text.
+
+        Args:
+            text: the text to code.
+        """
         return [
             {"role": "system", "content": self.system},
             {"role": "user", "content": self.user_template.format(text=text)},
@@ -113,16 +128,20 @@ class Rule(_Record):
             == (codes["incivility_form"] == "none"),
         )
 
-    The sentence is stated in the prompt, under "Rules across variables". The check gets the
-    codes of the variables the rule names, as a dict such as ``{"incivility_form": "none",
-    "severity": "none"}``, and returns ``True`` when they follow the rule. It is run only when
-    each of those variables has a valid code. When it returns ``False``, the model is asked
-    again; if the last answer still breaks the rule, the variables it names are missing and the
-    others keep their codes.
+    The check is run only when each of the variables has a valid code. When it returns ``False``,
+    the model is asked again; if the last answer still breaks the rule, the variables it names are
+    missing and the others keep their codes.
 
     The prompt hash covers the sentence and the variables, but not the check's code, so keep the
-    check with your analysis script. Spaces and line breaks in the sentence are written as single
-    spaces.
+    check with your analysis script.
+
+    Attributes:
+        text: the rule as a sentence, which the prompt states under "Rules across variables".
+            Spaces and line breaks in it are written as single spaces.
+        variables: the names of the variables the rule is about.
+        check: a function that gets the codes of these variables, as a dict such as
+            ``{"incivility_form": "none", "severity": "none"}``, and returns ``True`` when they
+            follow the rule.
     """
 
     text: str
@@ -152,9 +171,19 @@ class UnitPrompt(_Record):
     """The prompt that asks for several variables of one text in one call, with its hash.
 
     It is used by the one-call-per-unit recipe (``code(..., recipe="per_unit")``).
-    ``variables`` are the variables asked, in order, and ``rules`` maps each rule's sentence to
-    the variables it names. The hash covers the prompt text, the templates, the JSON Schema, the
-    rules' sentences and variables, and the recipe's version.
+
+    Attributes:
+        recipe: always ``"per_unit"``.
+        recipe_version: the version of this prompt recipe.
+        variables: the variables that the prompt asks about, in order.
+        system: the instructions, the codebook's text and the rules, sent as the system message.
+        user_template: the message that carries each text, in the place of ``{text}``.
+        retry_template: the message that asks again after an answer that cannot be used. It lists
+            the ``{problems}`` and the ``{names}`` of the variables.
+        json_schema: the JSON Schema of the answer, with one field per variable.
+        rules: each rule's sentence, with the variables it names.
+        hash: the prompt's hash. It covers the system message, both templates, the JSON Schema,
+            the rules' sentences and variables, and the recipe's version.
     """
 
     recipe: Literal["per_unit"] = "per_unit"
@@ -168,7 +197,11 @@ class UnitPrompt(_Record):
     hash: str
 
     def messages(self, text: str) -> list[dict[str, str]]:
-        """The chat messages that ask for every variable's code of ``text``."""
+        """The chat messages that ask for every variable's code of a text.
+
+        Args:
+            text: the text to code.
+        """
         return [
             {"role": "system", "content": self.system},
             {"role": "user", "content": self.user_template.format(text=text)},
@@ -541,10 +574,19 @@ UnitId = str | int
 class CodingResult(_Record):
     """The code of one variable for one text, with the record of how it was obtained.
 
-    ``code`` is ``None`` when no answer could be used after every try. ``missing_reason`` then
-    says why, and ``answers`` keeps every raw answer, so an answer outside the codebook's codes
-    never enters the results unseen. ``responses`` holds the full record of each answer: the
-    model, the endpoint, the parameters, the token counts and the time.
+    An answer outside the codebook's codes never enters the results unseen: the code is then
+    missing, and the raw answers are kept.
+
+    Attributes:
+        unit: the text's id.
+        variable: the variable's name.
+        code: the code, or ``None`` when no answer could be used after every try.
+        missing_reason: why the code is missing, or ``None`` when it is not.
+        answers: every raw answer, in order.
+        responses: the full record of each answer: the model, the endpoint, the parameters, the
+            token counts and the time.
+        codebook_hash: the codebook's content hash.
+        prompt_hash: the hash of the prompt that was sent.
     """
 
     unit: UnitId
@@ -563,8 +605,8 @@ class CodingResult(_Record):
 
     @property
     def model(self) -> str:
-        """The model that gave the last answer: the name the server returned, or else the name
-        that was asked for."""
+        """The model that gave the last answer, by the name the server returned or else by the
+        name that was asked for."""
         last = self.responses[-1]
         return last.model or last.parameters.model
 
@@ -575,7 +617,7 @@ class CodingResult(_Record):
 
     @property
     def parameters(self) -> RequestParameters:
-        """The settings of the last request: model, temperature, seed and token limit."""
+        """The settings of the last request, such as the model, the temperature and the seed."""
         return self.responses[-1].parameters
 
     @property
@@ -587,9 +629,20 @@ class CodingResult(_Record):
 class CodingRun(_Record):
     """Everything one call of :func:`code` produced: the results, the prompts and what was used.
 
-    ``recipe`` says how the texts were asked: ``"per_variable"`` (one call per variable, with
-    one :class:`Prompt` per variable) or ``"per_unit"`` (one call per text for all the variables,
-    with one :class:`UnitPrompt`). Either way there is one result per text and variable.
+    ``run.model_dump_json()`` gives it as JSON, to save next to your data.
+    ``reliacode.CodingRun.model_validate_json()`` reads it again.
+
+    Attributes:
+        codebook_name: the codebook's name.
+        codebook_version: the codebook's own version, or ``None``.
+        codebook_hash: the codebook's content hash.
+        prompts: the prompts, one per variable, or a single one that asks for all the variables.
+        results: one result per text and variable, whichever way the texts were asked.
+        started_at: when the run started, in UTC.
+        finished_at: when the run ended, in UTC.
+        reliacode_version: the version of reliacode that coded the texts.
+        recipe: how the texts were asked: ``"per_variable"`` (one call per variable) or
+            ``"per_unit"`` (one call per text, for all the variables together).
     """
 
     codebook_name: str
@@ -631,16 +684,15 @@ def code(
 ) -> CodingRun:
     """Code every text for every variable of the codebook (or the ones named) with ``backend``.
 
-    By default each text is coded for one variable at a time, with that variable's prompt
-    (:func:`build_prompt`), and each answer is checked against the variable's codes
-    (:func:`check_answer`). When an answer cannot be used, the model is shown its answer and the
-    reason and asked again, up to ``attempts`` answers in all. If none can be used, the result's
-    code is ``None``, with the reason and every raw answer kept.
+    By default each text is coded for one variable at a time, with that variable's prompt, and
+    each answer is checked against the variable's codes. When an answer cannot be used, the model
+    is shown its answer and the reason and asked again, up to ``attempts`` answers in all. If none
+    can be used, the result's code is ``None``, with the reason and every raw answer kept.
 
-    With ``recipe="per_unit"``, one call per text asks for all the variables together
-    (:func:`build_unit_prompt`), and the answer must be one JSON object with one code per
-    variable, each checked against its variable's codes. An answer that cannot be used as it is
-    gets one more ask (with ``attempts=2``) that names each problem without quoting the text.
+    With ``recipe="per_unit"``, one call per text asks for all the variables together, and the
+    answer must be one JSON object with one code per variable, each checked against its variable's
+    codes. An answer that cannot be used as it is gets one more ask (with ``attempts=2``) that
+    names each problem without quoting the text.
     The last answer decides: a variable it gives no usable code for is missing, with the reason,
     and the other variables keep their codes. There is still one result per text and variable.
     Rules across variables (:class:`Rule`) are stated in the prompt and checked in each answer;
@@ -674,6 +726,15 @@ def code(
         TypeError, ValueError: ``texts``, ``variables``, ``attempts``, ``ledger``, ``recipe``
             or ``rules`` are not as described, or a rule's check fails or does not return True
             or False.
+
+    Example:
+        A backend with two scripted answers stands in for the model:
+
+        >>> backend = reliacode.FakeBackend(['{"code": "support"}', '{"code": "unclear"}'])
+        >>> texts = {"c13": "Finally! See you there.", "c14": "Will the buses still run?"}
+        >>> run = reliacode.code(codebook, texts, backend=backend)
+        >>> run.table()
+        [{'unit': 'c13', 'stance': 'support'}, {'unit': 'c14', 'stance': 'unclear'}]
     """
     if not isinstance(codebook, Codebook):
         raise TypeError(

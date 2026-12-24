@@ -15,7 +15,7 @@ What only you can say comes as a list beside the text.
 A model coded 2,000 invented comments, 1,000 from a forum and 1,000 from a news site, with the
 codebook in [`examples/codebooks/incivility.yaml`](../examples/codebooks/incivility.yaml). Two
 coders, anna and ben, coded 100 comments from each site for the variable `incivility_form`. The
-study kept four files: the run, saved as in [docs/backends.md](backends.md), the ledger, the
+study kept four files: the run, saved as in [Backends](backends.md), the ledger, the
 coders' codes and the site of each comment.
 
 ```python
@@ -296,4 +296,4 @@ They also warn against reporting percent agreement alone. The text gives it besi
   *29*(3), 469-472, https://doi.org/10.1111/j.1468-2958.2003.tb00850.x)
 
 The references of the methods that a text names are in its supplement, and in
-[docs/reliability.md](reliability.md) and [docs/prevalence.md](prevalence.md).
+[Reliability](reliability.md) and [Prevalence](prevalence.md).

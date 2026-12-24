@@ -17,7 +17,7 @@ The input is codes, never text: the model's codes for every unit (the population
 for a sample of them. The gold units are part of the population. In practice they come from
 `reliacode.read_codes(codebook, "gold_codes.csv", run=run)`, where `run` is what
 `reliacode.code()` returned for every text, and the file holds the gold coders' codes for the
-sample, as in [docs/reliability.md](reliability.md).
+sample, as in [Reliability](reliability.md).
 
 ## An example
 
@@ -476,7 +476,7 @@ reliacode 0.1.0 and codebook sha256:0a56109f...". The figures in this sentence c
 invented example above.
 
 `reliacode.methods_text()` writes such sentences from the results, with a table of every estimate
-for the supplement: see [docs/methods.md](methods.md).
+for the supplement: see [Methods text](methods.md).
 
 ## References
 

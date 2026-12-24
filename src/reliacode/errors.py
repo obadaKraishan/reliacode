@@ -76,7 +76,14 @@ _YAML_BOOLEANS = (
 
 @dataclass(frozen=True)
 class Problem:
-    """One problem in a codebook: what is wrong, where, and on which line of the file."""
+    """One problem in a codebook or in a file of codes: what is wrong, and where.
+
+    Attributes:
+        message: what is wrong and how to fix it.
+        location: the place by name, such as ``variable "tone", category "positive"``, or an empty
+            text when the problem is about the whole file.
+        line: the line of the file, or ``None``.
+    """
 
     message: str
     location: str = ""
@@ -90,7 +97,12 @@ class Problem:
 
 
 class CodebookError(ValueError):
-    """A codebook could not be loaded. ``problems`` lists every problem found, in file order."""
+    """A codebook could not be loaded. The message lists every problem found.
+
+    Attributes:
+        problems (tuple[Problem, ...]): every problem found, in file order.
+        source (str | None): the file's path, or the name that the text was given.
+    """
 
     def __init__(self, problems: Sequence[Problem], source: str | None = None) -> None:
         self.problems = tuple(problems)

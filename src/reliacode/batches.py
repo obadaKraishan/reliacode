@@ -67,10 +67,22 @@ class _Record(BaseModel):
 class BatchInfo(_Record):
     """One batch that a run sent: its id, which ask it holds, and how its requests ended.
 
-    ``created_at`` and ``ended_at`` are the API's times. The counts are the API's
-    ``request_counts`` when the batch ended. ``worst_case_tokens`` and ``worst_case_cost`` are
-    what the batch could have used at the worst case, as estimated before it was sent (``None``
-    when no estimate could be made).
+    Attributes:
+        batch_id: the batch's id, as the API gave it.
+        ask: 1 for a batch of first asks, 2 for one of second asks, and so on.
+        requests: how many requests the batch holds.
+        submitted_at: when reliacode sent the batch, in UTC.
+        created_at: when the batch was created, by the API's clock.
+        ended_at: when the batch ended, by the API's clock.
+        succeeded: how many requests got an answer. This count and the next three are the API's,
+            from when the batch ended.
+        errored: how many requests failed.
+        canceled: how many requests were canceled.
+        expired: how many requests the API did not get to in time.
+        worst_case_tokens: the most tokens the batch could have used, as estimated before it was
+            sent, or ``None`` when no estimate could be made.
+        worst_case_cost: the most it could have cost, as estimated before it was sent, or
+            ``None``.
     """
 
     batch_id: str
@@ -97,11 +109,20 @@ class BatchInfo(_Record):
 class BatchFailure(_Record):
     """A request that got no answer, so its text has no result yet.
 
-    ``reason`` is the API's result type (``"errored"``, ``"canceled"`` or ``"expired"``),
-    ``"unexpected_answer"`` for an answer that is not a message, or ``"missing"`` for a request
-    the results do not mention. ``error_type`` is the API's kind of error for an errored request,
-    such as ``"invalid_request_error"``; its message is never kept. None of these requests was
-    billed, except possibly an unexpected answer.
+    None of these requests was billed, except possibly an unexpected answer.
+
+    Attributes:
+        unit: the text's id.
+        variable: the variable that was asked, or every variable joined by ``+`` with one call per
+            text.
+        ask: which ask it was: 1 for the first, 2 for the second, and so on.
+        batch_id: the id of the batch the request was in.
+        custom_id: the request's id within the batch.
+        reason: ``"errored"``, ``"canceled"`` or ``"expired"`` as the API says,
+            ``"unexpected_answer"`` for an answer that is not a message, or ``"missing"`` for a
+            request that the results do not mention.
+        error_type: the API's kind of error for an errored request, such as
+            ``"invalid_request_error"``, or ``None``. The error's message is never kept.
     """
 
     unit: UnitId
@@ -172,25 +193,33 @@ def code_in_batches(
     added again, and only the requests never sent are sent. Nothing is ever sent twice by
     itself.
 
+    If the connection is lost while a batch is being sent, reliacode cannot tell whether the
+    batch was created, so it stops and sends nothing more until you say which it was, with
+    ``adopt_batch`` or ``resubmit_unconfirmed``. Guessing could pay for the requests twice.
+
     Args:
-        codebook, texts, variables, attempts, ledger, recipe, rules: as for
-            :func:`reliacode.code`.
+        codebook: the codebook to code with, from :func:`reliacode.load_codebook`.
+        texts: the texts to code, as a list or a mapping from ids to texts.
         backend: an :class:`~reliacode.AnthropicBackend`. Its settings (model, token limit,
             cache, thinking, effort, structured output) apply to every request.
         state: the state file, such as ``"run-state.json"``. It is created if it does not
             exist. Give each run its own: a state file from a run with other inputs is refused.
+        variables: the name of one variable, or a list of names, to code only those. All
+            variables are coded by default.
+        attempts: the most answers to ask for, for each text and variable.
+        ledger: a :class:`~reliacode.Ledger` that records every request and keeps its budget.
+        recipe: ``"per_variable"`` (the default: one request per variable) or ``"per_unit"`` (one
+            request per text, for all the variables together).
+        rules: rules across variables, as a list of :class:`~reliacode.Rule`, for
+            ``recipe="per_unit"`` only.
         poll_every: how many seconds to wait between two looks at a batch's state.
         resubmit_failed: send again the requests that expired, failed or were canceled in an
             earlier call. By default they are only listed in the result's ``failed``.
         adopt_batch: the id of a batch that was being sent when the connection was lost (see
-            below), found in the Claude Console, so that its results are used.
+            above), found in the Claude Console, so that its results are used.
         resubmit_unconfirmed: after such a loss, send the requests again, once you have checked
             that no batch was created.
         report: where the estimate and the progress lines go: ``print`` by default.
-
-    If the connection is lost while a batch is being sent, reliacode cannot tell whether the
-    batch was created, so it stops and sends nothing more until you say which it was, with
-    ``adopt_batch`` or ``resubmit_unconfirmed``. Guessing could pay for the requests twice.
 
     Raises:
         BackendError: the API could not be reached or refused a request, a batch's results are
@@ -200,6 +229,19 @@ def code_in_batches(
             finished before the stop.
         TypeError, ValueError: an argument is not as described, or the state file belongs to
             another run.
+
+    Example:
+        The key is in the environment variable ``ANTHROPIC_API_KEY``, and the requests cost money:
+
+        >>> backend = reliacode.AnthropicBackend("claude-haiku-5-5", max_tokens=1000)
+        >>> batch_run = reliacode.code_in_batches(
+        ...     codebook, comments, backend=backend, state="run-state.json"
+        ... )
+        Sending 12 requests for ask 1 in 1 batch. No cost estimate: the run has no ledger.
+        Batch msgbatch_test1 sent: 12 requests (ask 1).
+        Batch msgbatch_test1 ended after 4 min 31 s: 12 succeeded, 0 errored, 0 canceled, 0 expired.
+        >>> batch_run.run.table()[0]
+        {'unit': 'c01', 'stance': 'support'}
     """
     if not isinstance(codebook, Codebook):
         raise TypeError(

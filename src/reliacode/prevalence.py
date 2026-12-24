@@ -209,12 +209,17 @@ def _short_strata(strata: Sequence[_Stratum]) -> tuple[list[_Short], list[_Short
 
 
 class PrevalenceEstimate(_Record):
-    """One estimate of a category's prevalence (a share from 0 to 1), with its interval.
+    """One estimate of a category's prevalence, as a share, with its interval.
 
-    ``value`` is ``None`` when the estimate is not defined, and ``reason`` then says why. The
-    interval runs from ``low`` to ``high``: the estimate plus and minus the normal quantile for the
-    confidence level times ``standard_error``, clipped to 0 to 1 (the category's ``notes`` say
-    when it was clipped).
+    The interval is the estimate plus and minus the normal quantile for the confidence level times
+    the standard error, clipped to 0 to 1 (the category's notes say when it was clipped).
+
+    Attributes:
+        value: the estimate, such as 0.36 for 36%, or ``None`` when it is not defined.
+        standard_error: the standard error of the estimate.
+        low: the lower end of the interval.
+        high: the upper end of the interval.
+        reason: why there is no estimate, or ``None`` when there is one.
     """
 
     value: float | None
@@ -228,21 +233,27 @@ class CategoryPrevalence(_Record):
     """How common one category is: the PPI estimate, and the classical and model-only figures
     beside it.
 
-    - ``ppi``: the PPI++ estimate and its interval.
-    - ``classical``: the estimate from the gold sample alone, with the same design and lambda 0.
-    - ``model_only``: the share of the units with a model code that the model gave this code. It
-      has no interval, and it carries the model's errors.
-    - ``model_weight``: lambda, the weight the model's codes got, from 0 to 1. ``tuned_weight``
-      is the tuned value before it was clipped to 0 to 1 (``None`` when the weight was given).
-    - ``effective_gold_units``: how many gold units the classical estimate would need for an
-      interval as narrow as the PPI one: n times the classical variance over the PPI variance.
-    - ``gold_with_code`` and ``gold_without_code``: how many gold units have this code and how
-      many lack it. A unit the gold coders split on counts as the share of them who gave it.
-    - ``few_gold``: where so few gold units have this code, or lack it, that its intervals may
-      cover less than their level. ``"sample"`` stands for fewer than ``FEW`` in the whole gold
-      sample, and ``"stratum"`` for fewer than ``FEW_IN_STRATUM`` in a stratum with at least
-      ``LARGE_SHARE`` of the population. It is empty when neither holds, and ``None`` in a result
-      saved before this field was added. The ``notes`` give the counts in words.
+    Attributes:
+        code: the category's code.
+        ppi: the PPI++ estimate and its interval.
+        classical: the estimate from the gold sample alone, with the same design and lambda 0.
+        model_only: the share of the units with a model code that the model gave this code. It has
+            no interval, and it carries the model's errors.
+        model_weight: lambda, the weight that the model's codes got, from 0 to 1. ``None`` when
+            none could be tuned.
+        tuned_weight: the tuned weight before it was clipped to 0 to 1. ``None`` when the weight
+            was given or none could be tuned.
+        effective_gold_units: how many gold units the classical estimate would need for an interval
+            as narrow as the PPI one: n times the classical variance over the PPI variance.
+        gold_with_code: how many gold units have this code. A unit that the gold coders split on
+            counts as the share of them who gave it.
+        gold_without_code: how many gold units lack this code, counted in the same way.
+        notes: what to know when you read these figures, as sentences.
+        few_gold: where so few gold units have this code, or lack it, that its intervals may cover
+            less than their level. ``"sample"`` stands for fewer than 10 in the whole gold sample,
+            and ``"stratum"`` for fewer than 5 in a stratum with at least a tenth of the
+            population. It is empty when neither holds, and ``None`` in a result saved before this
+            field was added. The notes give the counts.
     """
 
     code: str
@@ -259,8 +270,14 @@ class CategoryPrevalence(_Record):
 
 
 class Stratum(_Record):
-    """One stratum of a stratified design, for one variable: its units with a model code, its
-    gold units, and its share of the population (``population_units`` over all of them)."""
+    """One stratum of a stratified design, for one variable.
+
+    Attributes:
+        name: the stratum's name, as given in ``strata``.
+        population_units: how many of its units have a model code.
+        gold_units: how many of its units have a gold value and a model code.
+        share: its share of the population, which is every unit with a model code.
+    """
 
     name: str
     population_units: int
@@ -271,13 +288,33 @@ class Stratum(_Record):
 class VariablePrevalence(_Record):
     """How common each category of one variable is, in codebook order.
 
-    The counts say what the figures rest on. ``population_units`` have a model code for this
-    variable; ``uncoded_units`` have codes from the model or a gold coder, but no model code for
-    this variable, and are left out. ``gold_units`` have a gold value and a model code. Of the
-    other units the gold coders coded, ``gold_missing_units`` have no gold value for this
-    variable and ``gold_uncoded_units`` have no model code; both are left out. ``split_units``
-    are gold units whose gold coders gave different codes. ``strata`` is empty in the simple
-    design. ``gold_rule`` is the text given to say how the gold values were settled, or ``None``.
+    The counts say what the figures rest on, and which units are left out.
+
+    Attributes:
+        variable: the variable's name.
+        type: the level of measurement, ``"nominal"`` or ``"ordinal"``.
+        model: the model's coder name.
+        gold: the names of the gold coders.
+        gold_rule: the text given to say how the gold values were settled, or ``None``.
+        design: ``"simple"``, or ``"stratified"`` when strata were given.
+        weighting: ``"tuned"``, or ``"fixed"`` when the model's weight was given.
+        categories: one result per category.
+        strata: the strata with their units and shares. Empty in the simple design.
+        population_units: how many units have a model code for this variable.
+        uncoded_units: how many units have codes from the model or a gold coder, but no model code
+            for this variable. They are left out.
+        gold_units: how many units have a gold value and a model code for this variable.
+        gold_missing_units: how many other units the gold coders coded, but without a gold value
+            for this variable. They are left out of the gold sample.
+        gold_uncoded_units: how many units have a gold value, but no model code for this variable.
+            They are left out of the gold sample.
+        split_units: how many gold units got different codes from the gold coders.
+        notes: what to know about the units behind the figures, as sentences.
+        confidence: the confidence level of the intervals, as a share.
+        method: how the estimates were made.
+        interval: how the intervals were made.
+        codebook_hash: the codebook's content hash.
+        reliacode_version: the version of reliacode that computed the figures.
     """
 
     variable: str
@@ -303,7 +340,14 @@ class VariablePrevalence(_Record):
     reliacode_version: str
 
     def category(self, code: str) -> CategoryPrevalence:
-        """The result for the category whose code is ``code``."""
+        """The result for the category whose code is ``code``.
+
+        Args:
+            code: the category's code.
+
+        Raises:
+            KeyError: the variable has no category with this code. The message lists its codes.
+        """
         for result in self.categories:
             if result.code == code:
                 return result
@@ -385,6 +429,27 @@ def variable_prevalence(
         KeyError: the codebook has no variable with that name.
         TypeError, ValueError: the other arguments are not as described, or a unit has no
             stratum.
+
+    Example:
+        A model coded 1,000 invented comments. Maya coded 100 of them, drawn at random, and found
+        nine comments unclear that the model called "oppose". Each pair below holds the model's
+        code and hers:
+
+        >>> both = [("support", "support")] * 40 + [("oppose", "oppose")] * 36
+        >>> both += [("oppose", "unclear")] * 9 + [("unclear", "unclear")] * 15
+        >>> model_only = [("support",)] * 360 + [("oppose",)] * 405 + [("unclear",)] * 135
+        >>> rows = [
+        ...     {"unit": str(number), "coder": coder, "variable": "stance", "value": code}
+        ...     for number, given in enumerate(both + model_only)
+        ...     for coder, code in zip(["model", "maya"], given)
+        ... ]
+        >>> codes = reliacode.read_codes(codebook, rows)
+        >>> result = reliacode.variable_prevalence(codebook, codes, "stance", gold="maya")
+        >>> oppose = result.category("oppose")
+        >>> round(oppose.model_only, 2), round(oppose.ppi.value, 2)
+        (0.45, 0.36)
+        >>> round(oppose.ppi.low, 2), round(oppose.ppi.high, 2)
+        (0.3, 0.42)
     """
     _check_inputs(codebook, codes)
     settings = _settings(codes, gold, model, strata, confidence, model_weight, gold_rule)
@@ -395,7 +460,22 @@ def variable_prevalence(
 
 
 class CodebookPrevalence(_Record):
-    """How common each category of each variable of a codebook is."""
+    """How common each category of each variable of a codebook is.
+
+    Attributes:
+        codebook_name: the codebook's name.
+        codebook_version: the codebook's own version, or ``None``.
+        codebook_hash: the codebook's content hash.
+        model: the model's coder name.
+        gold: the names of the gold coders.
+        design: ``"simple"``, or ``"stratified"`` when strata were given.
+        weighting: ``"tuned"``, or ``"fixed"`` when the model's weight was given.
+        variables: one result per variable.
+        confidence: the confidence level of the intervals, as a share.
+        method: how the estimates were made.
+        interval: how the intervals were made.
+        reliacode_version: the version of reliacode that computed the figures.
+    """
 
     codebook_name: str
     codebook_version: str | None = None
@@ -411,7 +491,14 @@ class CodebookPrevalence(_Record):
     reliacode_version: str
 
     def variable(self, name: str) -> VariablePrevalence:
-        """The result for the variable called ``name``."""
+        """The result for the variable called ``name``.
+
+        Args:
+            name: the variable's name.
+
+        Raises:
+            KeyError: there is no result for this variable. The message lists those there are.
+        """
         for result in self.variables:
             if result.variable == name:
                 return result
@@ -445,16 +532,33 @@ def codebook_prevalence(
     Args:
         codebook: the codebook the units were coded with.
         codes: the model's codes and the gold codes, from :func:`reliacode.read_codes`.
-        gold, model, strata, confidence, model_weight, gold_rule: as in
-            :func:`variable_prevalence`. Each variable's result keeps the ``gold_rule``.
+        gold: the gold coder, or a list of the gold coders.
         variables: the name of one variable, or a list of names. All variables by default, in
             codebook order; a variable without codes gets a result that says so.
+        model: the model's coder name: ``"model"`` by default.
+        strata: for a stratified sample, a mapping from each unit to its stratum, as in
+            :func:`variable_prevalence`.
+        confidence: the confidence level of the intervals, as a share: 0.95 by default.
+        model_weight: lambda, the weight of the model's codes, from 0 to 1. By default it is tuned
+            for each category of each variable.
+        gold_rule: how the gold values were settled, in one line of your own words. Each
+            variable's result keeps it.
 
     Raises:
         CodesError: a value is not one of its variable's codes.
         KeyError: the codebook has no variable with a name given.
         TypeError, ValueError: the other arguments are not as described, or a unit has no
             stratum.
+
+    Example:
+        With the codes from the example of :func:`variable_prevalence`:
+
+        >>> result = reliacode.codebook_prevalence(codebook, codes, gold="maya")
+        >>> for row in result.table():
+        ...     print(row["code"], round(row["model_only"], 2), round(row["ppi"], 2))
+        support 0.4 0.4
+        oppose 0.45 0.36
+        unclear 0.15 0.24
     """
     from reliacode import __version__  # here, because the package imports this module
 

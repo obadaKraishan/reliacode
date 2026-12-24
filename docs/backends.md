@@ -11,18 +11,18 @@ with prompt caching and the Message Batches API (see
 **Privacy.** Text sent to a hosted endpoint leaves your computer and is handled under that
 service's terms, so read them before you send research data, and never send text you are not
 allowed to share. A local server keeps the text on your own machine, which is why the first
-example below uses one.
+example below uses one. [Privacy](privacy.md) has what to check first.
 
 ## A local server (Ollama)
 
-Install [Ollama](https://ollama.com), download a model (`ollama pull qwen3:4b`), and make sure
+Install [Ollama](https://ollama.com), download a model (`ollama pull granite4:3b`), and make sure
 the server is running (open the Ollama app, or run `ollama serve`). Then:
 
 ```python
 import reliacode
 
 codebook = reliacode.load_codebook("examples/codebooks/incivility.yaml")
-backend = reliacode.OpenAICompatibleBackend("http://localhost:11434/v1", "qwen3:4b", seed=1)
+backend = reliacode.OpenAICompatibleBackend("http://localhost:11434/v1", "granite4:3b", seed=1)
 
 texts = {
     "c1": "Thanks for the clear summary of the budget vote.",
@@ -57,7 +57,7 @@ The key is read from the variable each time a request is sent and goes only into
 Authorization header. It is never stored on the backend, written to a log, shown in an error
 message or kept in a result. Requests to a hosted service may cost money: a ledger records the
 tokens and the cost of every call, and a budget stops a run before it passes a limit (see
-[ledger.md](ledger.md)).
+[The ledger](ledger.md)).
 
 ## Settings
 
@@ -147,7 +147,7 @@ These are quoted from each server's documentation as read on 2026-11-24. Nothing
 request was sent to either server. Both pages change, so read them again before a run.
 
 **Anthropic's OpenAI SDK compatibility endpoint** (base URL `https://api.anthropic.com/v1`). The
-quotes are from [OpenAI SDK compatibility](https://platform.claude.com/docs/en/api/openai-sdk),
+quotes are from [OpenAI SDK compatibility](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk),
 which shows no date.
 
 - **`temperature`:** "Between 0 and 1 (inclusive). Values greater than 1 are capped at 1. On
@@ -203,7 +203,7 @@ backend = reliacode.OpenAICompatibleBackend(
     `enable_thinking=False` in your `chat_template_kwargs`." (This is said of the Qwen3 series.)
   - The same page maps "`reasoning_effort` = `"low"`, `"medium"`, or `"high"` →
     `enable_thinking = true`" and "`reasoning_effort` = `"none"` → `enable_thinking = false`".
-    ([Reasoning outputs](https://docs.vllm.ai/en/latest/features/reasoning_outputs.html),
+    ([Reasoning outputs](https://docs.vllm.ai/en/latest/features/reasoning_outputs/),
     November 5, 2026.)
   - Neither page, nor vLLM's gpt-oss-120b recipe
     ([recipes.vllm.ai/openai/gpt-oss-120b](https://recipes.vllm.ai/openai/gpt-oss-120b), no
@@ -212,7 +212,7 @@ backend = reliacode.OpenAICompatibleBackend(
 - **Structured output:** the structured outputs page uses `response_format` with
   `"type": "json_schema"` on chat completions, and says: "Note that you can use reasoning with
   any provided structured outputs feature."
-  ([Structured outputs](https://docs.vllm.ai/en/latest/features/structured_outputs.html),
+  ([Structured outputs](https://docs.vllm.ai/en/latest/features/structured_outputs/),
   November 24, 2026.)
 - **Reasoning tokens:** "With `--reasoning-parser`, `/v1/chat/completions/batch` sums
   `reasoning_tokens` across conversations in `usage.completion_tokens_details`". The page says
@@ -439,7 +439,7 @@ Answers are used in order. A function of the messages can make the answers inste
 exception in the list (such as a `BackendError`) is raised in place of an answer, to test how
 your code handles problems. `backend.calls` keeps every request's messages. With
 `tokens=(120, 8)`, the fake also reports token counts, to test a budget (see
-[ledger.md](ledger.md)).
+[The ledger](ledger.md)).
 
 Any object with a `complete(messages, *, json_schema=None)` method that returns a
 `reliacode.Response` can be used as a backend.
@@ -796,7 +796,7 @@ and they change, so read them again before a run.
   of output tokens by category" and that "`output_tokens` remains the inclusive, authoritative
   total used for billing". Its `thinking_tokens` is the "Number of output tokens the model
   generated as internal reasoning, including the thinking-block delimiter tokens."
-- **The compatibility endpoint** ([OpenAI SDK compatibility](https://platform.claude.com/docs/en/api/openai-sdk)):
+- **The compatibility endpoint** ([OpenAI SDK compatibility](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)):
   "On Claude 5 models and Claude Mythos Preview, thinking is on by default, so you can omit the
   `thinking` field." Its table gives `reasoning_effort` as "Ignored".
 

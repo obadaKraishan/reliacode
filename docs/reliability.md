@@ -88,7 +88,7 @@ alpha, which uses the order of the levels, counts it as a near miss.
 Now add a model as a third coder. `code()` codes the same comments, with the same ids, and
 `read_codes()` adds the run as the coder `"model"`. Here the model's answers are scripted with
 `FakeBackend`, so the example runs without a server. With a real model, use a backend such as
-`OpenAICompatibleBackend("http://localhost:11434/v1", "qwen3:4b")`.
+`OpenAICompatibleBackend("http://localhost:11434/v1", "granite4:3b")`.
 
 ```python
 import json
@@ -157,7 +157,7 @@ long = wide.melt(id_vars=["unit", "variable"], var_name="coder", value_name="val
 ```
 
 Several models can be compared with each other by naming their runs:
-`reliacode.read_codes(codebook, run={"qwen3": run_a, "gemma3": run_b})`.
+`reliacode.read_codes(codebook, run={"granite4": run_a, "gemma3": run_b})`.
 
 ## What each figure means
 
@@ -252,7 +252,7 @@ computed with reliacode 0.1.0 and codebook sha256:0a56109f...". The figures in t
 invented.
 
 `reliacode.methods_text()` writes such sentences from the results, with a table of every figure for
-the supplement: see [docs/methods.md](methods.md).
+the supplement: see [Methods text](methods.md).
 
 ## References
 
