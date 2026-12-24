@@ -104,6 +104,10 @@ def test_a_signature_is_shown_where_it_adds_something(name: str) -> None:
     assert not re.search(r"<(?!string>)", signature)
 
 
+#: The one example that goes on from another one, and says so.
+GOES_ON_FROM = {"codebook_prevalence": ("variable_prevalence",)}
+
+
 @pytest.fixture(scope="module")
 def quickstart(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Done]:
     folder = tmp_path_factory.mktemp("quickstart")
@@ -130,9 +134,13 @@ def test_the_example_of_a_function_prints_what_it_shows(
         httpx, "Client", lambda *, transport, timeout: client(transport=api.transport)
     )
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-for-the-docs")
-    text = inspect.getdoc(FUNCTIONS[name])
-    example = doctest.DocTestParser().get_doctest(text, dict(done.names), name, None, None)
-    assert example.examples
-    report = io.StringIO()
-    failed, _ = doctest.DocTestRunner(verbose=False).run(example, out=report.write)
-    assert not failed, report.getvalue()
+    names = dict(done.names)
+    for each in (*GOES_ON_FROM.get(name, ()), name):
+        text = inspect.getdoc(FUNCTIONS[each])
+        example = doctest.DocTestParser().get_doctest(text, names, each, None, None)
+        assert example.examples
+        report = io.StringIO()
+        runner = doctest.DocTestRunner(verbose=False)
+        failed, _ = runner.run(example, out=report.write, clear_globs=False)
+        assert not failed, report.getvalue()
+        names = example.globs
