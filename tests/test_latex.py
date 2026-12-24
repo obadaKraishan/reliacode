@@ -1,5 +1,5 @@
 """The paper of docs/methods.md compiles with pdfLaTeX, both around the study's text and around one
-made of signs of markup.
+made of signs of markup, and no line of them runs into the margin.
 
 Few computers have LaTeX, so without it the papers are skipped. Where it has to be there, as in the
 job "LaTeX" of the checks, the variable RELIACODE_NEEDS_LATEX turns the skip into a failure."""
@@ -18,6 +18,8 @@ from methods_case import golden, of_signs
 from reliacode import MethodsText
 
 NEEDED = "RELIACODE_NEEDS_LATEX"
+#: How many points a line may be too wide: less than 2 millimeters, which few readers would see.
+MARGIN = 5.0
 PAGE = Path(__file__).parent.parent / "docs" / "methods.md"
 
 
@@ -55,11 +57,13 @@ def too_wide(log: str) -> list[float]:
 @pytest.mark.parametrize(
     "make",
     [golden, partial(of_signs, "comments"), of_signs],
-    ids=["study", "signs", "signs-as-units"],
+    ids=["study", "signs", "units"],
 )
 def test_the_paper_compiles(make: Callable[[], MethodsText], tmp_path: Path) -> None:
     need_pdflatex()
-    print("points too wide:", too_wide(compiled(make(), tmp_path)) or "none")
+    widths = too_wide(compiled(make(), tmp_path))
+    print("points too wide:", widths or "none")
+    assert not [each for each in widths if each > MARGIN]
 
 
 def test_the_lines_that_are_too_wide_are_read_from_the_log() -> None:

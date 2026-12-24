@@ -857,4 +857,4 @@ def _references(records: Records) -> list[Block]:
         found.append(_STRATIFIED)
     if records.comparisons:
         found += _ALPHA
-    return [Heading(("References",)), Bullets(tuple(found))] if found else []
+    return [Heading(("References",)), Bullets(tuple(found), ragged=True)] if found else []

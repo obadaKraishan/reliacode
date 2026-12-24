@@ -72,5 +72,5 @@ jobs:
         with:
           name: latex
           path: |
-            ${{ runner.temp }}/latex/**/paper.log
-            ${{ runner.temp }}/latex/**/paper.pdf
+            ${{ runner.temp }}/latex/*[0-9]/paper.log
+            ${{ runner.temp }}/latex/*[0-9]/paper.pdf

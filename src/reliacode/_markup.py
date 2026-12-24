@@ -6,11 +6,15 @@ comes from a user, a codebook or a server has a type that says what it is (:clas
 :class:`Quoted`, :class:`Code`), so each writer escapes it in its own way, and both formats say the
 same words.
 
+LaTeX sets lines of a fixed width, and breaks no word that it cannot hyphenate. So its writer adds
+the places where a long word may break: a hash, an address, a name or a passage of code.
+
 A few signs in the package's own words are set differently by each writer: :data:`TIE`,
 :data:`MINUS`, :data:`LAMBDA` and :data:`DAGGER`.
 """
 
 import re
+import string
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
@@ -44,6 +48,13 @@ class Code:
 
 
 @dataclass(frozen=True)
+class Hash:
+    """The start of a hash after the hash's name, such as "sha256:0a56109f1da2"."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class Title:
     """The title of a publication, in italics. The package's own words only."""
 
@@ -58,7 +69,7 @@ class Link:
 
 
 #: One piece of a sentence. Plain text is the package's own words.
-Piece = str | Given | Quoted | Code | Title | Link
+Piece = str | Given | Quoted | Code | Hash | Title | Link
 #: A sentence, a paragraph, a heading or a table's cell.
 Line = tuple[Piece, ...]
 
@@ -79,6 +90,9 @@ class Paragraph:
 @dataclass(frozen=True)
 class Bullets:
     items: tuple[Line, ...]
+    #: Whether the lines end where their words do. So a list of references leaves no gaps before
+    #: a long address.
+    ragged: bool = False
 
 
 @dataclass(frozen=True)
@@ -188,7 +202,7 @@ def _markdown_line(pieces: Line, *, in_table: bool = False) -> str:
     for piece in pieces:
         if isinstance(piece, str):
             parts.append(piece.replace(TIE, " ").replace(MINUS, "-"))
-        elif isinstance(piece, Given):
+        elif isinstance(piece, Given | Hash):
             parts.append(_escaped_markdown(piece.text))
         elif isinstance(piece, Quoted):
             parts.append(f'"{_escaped_markdown(piece.text)}"')
@@ -265,54 +279,89 @@ _LATEX_SIGNS = str.maketrans({TIE: "~", MINUS: "$-$", LAMBDA: r"$\lambda$", DAGG
 #: Between two characters that LaTeX would join: "--" is a dash, and "''" and ",," are quotation
 #: marks.
 _JOINED = re.compile(r"(?<=([-',]))(?=\1)")
-#: A word of code longer than this may break across lines: in a paragraph, and in a table's cell.
+#: A place where a word may break without a hyphen.
+_BREAK = r"\allowbreak{}"
+#: A word longer than this may break across lines in a paragraph, and a word of code in a table's
+#: cell. Any other word in a cell may break when it is too long for the column.
 _LONG_IN_TEXT = 24
 _LONG_IN_TABLE = 12
 #: Where a long word of code has no sign to break after, it may break after this many characters.
 _PART = 8
+_SIGN = f"[{re.escape(string.punctuation)}]"
+#: The parts of a long word. Each ends with its signs, and the word may break after them. An
+#: apostrophe inside a word is no such sign, and neither is anything beyond ASCII, such as the
+#: vowel signs of Arabic or Hindi, which belong to the letter before them.
+_PARTS = re.compile(rf"(?:(?!{_SIGN}).|(?<=\w)'(?=\w))+{_SIGN}*|{_SIGN}+")
 
 
 def _escaped_latex(text: str) -> str:
     return _JOINED.sub("{}", one_line(text).translate(_LATEX))
 
 
-def _latex_code(text: str, longest: int) -> str:
-    words = [_latex_word(word, longest) for word in one_line(text).split(" ")]
-    return rf"\texttt{{{' '.join(words)}}}"
+def _latex_words(text: str, longest: int, *, cut: bool = False) -> list[str]:
+    """The words of a text, each with the places where it may break."""
+    return [_latex_word(word, longest, cut=cut) for word in one_line(text).split(" ")]
 
 
-def _latex_word(word: str, longest: int) -> str:
-    """One word of code, with the places where a long one may break: after its signs, and inside
-    a part that is long itself, such as a hash."""
+def _latex_word(word: str, longest: int, *, cut: bool) -> str:
+    """One word, with the places where a long one may break: after its signs, and, for code, which
+    may be ``cut``, also inside a part that is long itself."""
     if len(word) <= longest:
         return _escaped_latex(word)
     parts: list[str] = []
-    for part in re.findall(r"[^\W_]+[\W_]*|[\W_]+", word):
-        if len(part) <= longest:
+    for part in _PARTS.findall(word):
+        if len(part) <= longest or not cut:
             parts.append(part)
         else:
             parts += [part[at : at + _PART] for at in range(0, len(part), _PART)]
-    return r"\allowbreak{}".join(_escaped_latex(part) for part in parts)
+    return _BREAK.join(_escaped_latex(part) for part in parts)
 
 
-def _latex_line(pieces: Line, *, in_table: bool = False) -> str:
-    longest = _LONG_IN_TABLE if in_table else _LONG_IN_TEXT
+def _latex_code(text: str, room: int | None) -> str:
+    """A name or a value as code, in a paragraph or, with the ``room`` on a line, in a cell."""
+    longest = _LONG_IN_TEXT if room is None else min(_LONG_IN_TABLE, room)
+    words = _latex_words(text, longest, cut=True)
+    if room is None and len(text) > longest:
+        # The spaces of the typewriter font have a fixed width, so a line of code alone could not
+        # fill the width of a paragraph. The spaces between passages of code can stretch.
+        return " ".join(rf"\texttt{{{word}}}" for word in words)
+    return rf"\texttt{{{' '.join(words)}}}"
+
+
+def _latex_hash(text: str) -> str:
+    """A hash, which may break after its name and after every four digits."""
+    name, colon, digits = text.rpartition(":")
+    parts = [f"{name}{colon}", *(digits[at : at + 4] for at in range(0, len(digits), 4))]
+    return _BREAK.join(_escaped_latex(part) for part in parts if part)
+
+
+def _room(share: float) -> int:
+    """About how many characters fit on a line of a table's column, in an article with one column
+    of text set in 10 points."""
+    return int(73 * share - 2)
+
+
+def _latex_line(pieces: Line, *, room: int | None = None) -> str:
+    """The pieces of a paragraph or, with the ``room`` on a line of its column, of a cell."""
+    longest = _LONG_IN_TEXT if room is None else room
     parts = []
     for piece in pieces:
         if isinstance(piece, str):
             text = _JOINED.sub("{}", piece.translate(_LATEX))
             parts.append(text.translate(_LATEX_SIGNS))
         elif isinstance(piece, Given):
-            parts.append(_escaped_latex(piece.text))
+            parts.append(" ".join(_latex_words(piece.text, longest)))
         elif isinstance(piece, Quoted):
-            text = _escaped_latex(piece.text)
+            text = " ".join(_latex_words(piece.text, longest))
             # An apostrophe at the end would join the closing marks.
             text += "{}" if text.endswith("'") else ""
             parts.append(f"``{text}''")
         elif isinstance(piece, Title):
             parts.append(rf"\emph{{{_escaped_latex(piece.text)}}}")
+        elif isinstance(piece, Hash):
+            parts.append(_latex_hash(piece.text))
         else:
-            parts.append(_latex_code(piece.text, longest))
+            parts.append(_latex_code(piece.text, room))
     return "".join(parts)
 
 
@@ -323,16 +372,16 @@ def _guarded(text: str) -> str:
 
 
 def _latex_table(table: Table) -> str:
-    def cell(content: Line, right: bool) -> str:
+    def cell(content: Line, column: Column) -> str:
         # The "{}" keeps the end of the row before from taking a first "[" or "*". It also keeps
         # the number for those who convert the file: pandoc drops one right after the command.
-        side = r"\raggedleft{}" if right else r"\raggedright{}"
-        text = _latex_line(content, in_table=True)
+        side = r"\raggedleft{}" if column.right else r"\raggedright{}"
+        text = _latex_line(content, room=_room(column.share))
         return f"{side}{text}" if text else ""
 
     def row(cells: Iterable[Line]) -> str:
-        sides = zip(cells, table.columns, strict=True)
-        return " & ".join(cell(content, column.right) for content, column in sides) + end
+        placed = zip(cells, table.columns, strict=True)
+        return " & ".join(cell(content, column) for content, column in placed) + end
 
     end = r" \tabularnewline"
     widths = "".join(
@@ -362,7 +411,7 @@ def _latex_listing(text: str) -> str:
     for each in _listed(text):
         words = each.lstrip(" ")
         indent = "~" * (len(each) - len(words))
-        shown = " ".join(_latex_word(word, _LONG_IN_TEXT) for word in words.split(" "))
+        shown = " ".join(_latex_word(word, _LONG_IN_TEXT, cut=True) for word in words.split(" "))
         # Of several spaces in a row, LaTeX would keep one.
         shown = re.sub(r" (?= )", "~", shown)
         lines.append((_guarded(indent + shown) or r"\mbox{}") + r"\par")
@@ -376,8 +425,9 @@ def _latex_block(block: Block) -> str:
     if isinstance(block, Paragraph):
         return _latex_line(block.line)
     if isinstance(block, Bullets):
+        start = r"\begin{itemize}\raggedright" if block.ragged else r"\begin{itemize}"
         items = [rf"\item {_guarded(_latex_line(item))}" for item in block.items]
-        return "\n".join([r"\begin{itemize}", *items, r"\end{itemize}"])
+        return "\n".join([start, *items, r"\end{itemize}"])
     if isinstance(block, Table):
         return _latex_table(block)
     return _latex_listing(block.text)

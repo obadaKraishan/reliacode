@@ -32,7 +32,7 @@ from reliacode import (
     variable_reliability,
 )
 from reliacode import _methods_facts as facts
-from reliacode._markup import MINUS, Code, Given, Line, Paragraph, markdown
+from reliacode._markup import MINUS, Code, Given, Hash, Line, Paragraph, markdown
 
 REPEATED = parse_codebook(
     """
@@ -303,7 +303,7 @@ def test_versions_are_named_with_their_parts_when_they_differ() -> None:
 
 def test_a_hash_is_shortened_to_12_digits() -> None:
     digest = "sha256:" + "0123456789abcdef" * 4
-    assert facts.short_hash(digest) == Given("sha256:0123456789ab")
+    assert facts.short_hash(digest) == Hash("sha256:0123456789ab")
 
 
 def test_given_text_is_never_read_as_the_packages_own_words() -> None:
