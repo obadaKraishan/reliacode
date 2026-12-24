@@ -75,21 +75,45 @@ class _Record(BaseModel):
 class LedgerEntry(_Record):
     """One call to a model: one line of the ledger.
 
-    The token counts are the ones the server reported, and ``token_source`` is then
-    ``"server"``. When the server reported none, the counts are ``None``: never zero and never
-    estimated. ``reasoning_tokens`` counts the tokens a model spent reasoning, when the server
-    reports them; they are part of ``completion_tokens``, so costs count them once. A failed
-    call got no answer, so it has no counts, no returned model and no latency, and
-    ``error_reason`` says what kind of problem stopped it.
+    The line never holds the text that was coded, the model's answer or an API key. A count that
+    the server did not report is ``None``: never zero and never estimated. A failed call got no
+    answer, so it has no counts, no returned model and no latency.
 
-    ``cache_read_tokens`` and ``cache_write_tokens`` are the input tokens read from and written
-    to a prompt cache, and ``cache_write_1h_tokens`` the written ones that went to a one-hour
-    cache, as the server reported them. They are part of ``prompt_tokens``. ``batch_id`` and
-    ``custom_id`` name the batch and the request within it, for a call sent in a batch; such a
-    call has no latency of its own, so its ``latency_seconds`` is ``None``.
-
-    The line never holds the text that was coded, the model's answer or an API key. The text is
-    represented only by ``text_hash`` and ``text_length`` (in characters).
+    Attributes:
+        schema_version: the version of the line's format.
+        at: when the call ended, in UTC.
+        outcome: ``"answered"`` when the answer could be used, ``"asked_again"`` when it could not
+            and the model was asked again, ``"missing"`` when it could not and no try was left, or
+            ``"failed"`` when no answer came.
+        variable: the variable that was asked, or every variable joined by ``+`` with one call per
+            text.
+        ask: 1 for the first question about a text and variable, 2 for the second, and so on.
+        model_requested: the model that was asked for.
+        model_returned: the model's name in the server's answer, which can be more exact.
+        parameters: the settings of the request.
+        prompt_tokens: the input tokens. This is always the whole input, cached or not.
+        completion_tokens: the output tokens, with the reasoning tokens among them.
+        token_source: ``"server"`` when the line has token counts, else ``None``.
+        latency_seconds: how long the answer took. A call in a batch has no latency of its own.
+        finish_reason: why the answer ended, in the server's own word.
+        response_id: the server's id for the answer.
+        request_id: the server's id for the request.
+        attempts: how many tries were sent to the server, retries included.
+        error_reason: the kind of problem that stopped a failed call, such as ``"timeout"``.
+        http_status: the server's HTTP status code for a failed call, if it gave one.
+        codebook_hash: the codebook's content hash.
+        prompt_hash: the hash of the prompt.
+        text_hash: the SHA-256 hash of the text that was coded.
+        text_length: the length of the text, in characters.
+        reasoning_tokens: the tokens the model spent reasoning. They are part of
+            ``completion_tokens``, so costs count them once.
+        cache_write_tokens: the input tokens written to a prompt cache. They are part of
+            ``prompt_tokens``.
+        cache_write_1h_tokens: how many of the written tokens went to a one-hour cache.
+        cache_read_tokens: the input tokens read from a prompt cache. They are part of
+            ``prompt_tokens``.
+        batch_id: the batch the call was sent in, or ``None``.
+        custom_id: the request's id within the batch, or ``None``.
     """
 
     schema_version: int = LEDGER_VERSION
@@ -177,9 +201,17 @@ class LedgerEntry(_Record):
         ask: int = 1,
         at: datetime | None = None,
     ) -> "LedgerEntry":
-        """The line for a call that got an answer. ``text`` is hashed and measured, not kept.
+        """The line for a call that got an answer.
 
-        ``at`` is the time of the call; the answer's own time is used when it is not given.
+        Args:
+            response: the backend's answer.
+            outcome: ``"answered"``, ``"asked_again"`` or ``"missing"``.
+            variable: the variable that was asked.
+            codebook_hash: the codebook's content hash.
+            prompt_hash: the hash of the prompt.
+            text: the text that was coded. It is hashed and measured, not kept.
+            ask: 1 for the first question about the text and variable, 2 for the second.
+            at: the time of the call. Without it, the answer's own time is used.
         """
         counted = any(count is not None for count in _counts(response))
         batched = response.batch_id is not None
@@ -227,13 +259,23 @@ class LedgerEntry(_Record):
         batch_id: str | None = None,
         custom_id: str | None = None,
     ) -> "LedgerEntry":
-        """The line for a call that got no answer. ``text`` is hashed and measured, not kept.
+        """The line for a call that got no answer.
 
         Only the kind of problem is kept: a :class:`~reliacode.BackendError`'s ``reason`` and
         HTTP status, or else the name of the exception. The error's message is never kept,
-        because a server's message can quote the request. ``model`` is the model that was asked
-        for, when it is known. ``at`` is the time of the call; now is used when it is not given.
-        ``batch_id`` and ``custom_id`` name the request, for a request in a batch.
+        because a server's message can quote the request.
+
+        Args:
+            error: what went wrong.
+            variable: the variable that was asked.
+            codebook_hash: the codebook's content hash.
+            prompt_hash: the hash of the prompt.
+            text: the text that was to be coded. It is hashed and measured, not kept.
+            model: the model that was asked for, when it is known.
+            ask: 1 for the first question about the text and variable, 2 for the second.
+            at: the time of the call. Without it, now is used.
+            batch_id: the id of the batch, for a request in a batch.
+            custom_id: the request's id within the batch.
         """
         if isinstance(error, BackendError):
             reason, status = error.reason, error.status
@@ -277,20 +319,22 @@ class ModelPrice(_Record):
     Write 0 for both for a local model that costs nothing to run, so that its calls cost 0 and
     their tokens are still counted.
 
-    A service with a prompt cache or a batch interface can give more prices:
+    The other prices are for a service with a prompt cache, a batch interface or long prompts.
 
-    Args:
-        cache_write_5m_per_million, cache_write_1h_per_million: the price of a million input
-            tokens written to a cache that lasts five minutes or one hour. A call that wrote to
-            a cache whose price is not given has no cost, since a write costs more than plain
-            input.
+    Attributes:
+        input_per_million: the price of a million input tokens.
+        output_per_million: the price of a million output tokens.
+        cache_write_5m_per_million: the price of a million input tokens written to a cache that
+            lasts five minutes. A call that wrote to a cache whose price is not given has no cost,
+            since a write costs more than plain input.
+        cache_write_1h_per_million: the same for a cache that lasts one hour.
         cache_read_per_million: the price of a million input tokens read from a cache. Without
-            it, tokens read from a cache are priced as plain input, as before.
+            it, tokens read from a cache are priced as plain input.
         batch_discount: the share taken off every price for a request sent in a batch, such as
             0.5 for half price. Without it, a request in a batch costs what it would cost alone.
-        long_prompt_above, long_prompt_price: for a model priced by prompt length, the prompt
-            length in tokens (cache reads and writes included) above which a call pays the
-            prices in ``long_prompt_price`` instead, for all of its tokens.
+        long_prompt_above: for a model priced by prompt length, the length in tokens (cache reads
+            and writes included) above which a call pays other prices.
+        long_prompt_price: those other prices, for all of the call's tokens.
     """
 
     input_per_million: float = Field(**_PRICE)
@@ -315,11 +359,14 @@ class ModelPrice(_Record):
         return self
 
     def cost(self, entry: "LedgerEntry") -> float | None:
-        """What the call in ``entry`` cost at these prices, or ``None`` when it cannot be known.
+        """What a call cost at these prices, or ``None`` when it cannot be known.
 
         The input is priced in parts: the plain input, the tokens written to a cache (at the
         price for the cache's time to live) and the tokens read from a cache. The output is
         priced as output. A call in a batch gets the batch discount.
+
+        Args:
+            entry: the call's line in the ledger.
         """
         prompt, completion = entry.prompt_tokens, entry.completion_tokens
         if prompt is None or completion is None:
@@ -381,6 +428,11 @@ class PriceTable(_Record):
     (The model names and prices above are invented.) A model's price is looked up under the
     name that was asked for, and then under the name the server returned. A model that is not
     in the table has its tokens counted and no cost.
+
+    Attributes:
+        currency: the currency of every price, such as ``"USD"``.
+        read_on: the day you read the prices.
+        prices: the prices of each model, under the model's name.
     """
 
     currency: str = Field(min_length=1)
@@ -405,11 +457,19 @@ class PriceTable(_Record):
         return value
 
     def price(self, model: str | None) -> ModelPrice | None:
-        """The price of ``model``, or ``None`` when the table has none."""
+        """The prices of a model, or ``None`` when the table has none.
+
+        Args:
+            model: the model's name.
+        """
         return self.prices.get(model) if model is not None else None
 
     def price_of(self, entry: LedgerEntry) -> ModelPrice | None:
-        """The price for a ledger line: under the model asked for, else the model returned."""
+        """The prices for a call, by the model asked for or else by the model returned.
+
+        Args:
+            entry: the call's line in the ledger.
+        """
         return self.price(entry.model_requested) or self.price(entry.model_returned)
 
     def cost(self, entry: LedgerEntry) -> float | None:
@@ -417,6 +477,9 @@ class PriceTable(_Record):
 
         It is ``None``, never zero, when the server did not report both token counts or the
         table has no price for the model. A failed call has no counts, so it has no cost.
+
+        Args:
+            entry: the call's line in the ledger.
         """
         price = self.price_of(entry)
         return None if price is None else price.cost(entry)
@@ -430,7 +493,7 @@ class Budget(_Record):
     limit with a :class:`BudgetError`. The budget covers every call in the ledger file,
     including calls recorded by earlier runs.
 
-    Args:
+    Attributes:
         cost_limit: the most the calls may cost, in the currency of the ledger's price table.
         token_limit: the most tokens the calls may use, input and output together.
         call_limit: the most calls that may be made.
@@ -454,12 +517,11 @@ class BudgetError(RuntimeError):
     """The budget stopped a call before it was made, or it cannot be kept.
 
     Attributes:
-        limit: which limit stopped the call: ``"cost"``, ``"tokens"`` or ``"calls"``.
-        allowed: the limit itself.
-        used: what the calls in the ledger have used so far.
-        run: when :func:`reliacode.code` was stopped, a :class:`~reliacode.CodingRun` with the
-            results finished before the stop, so codes already paid for are not lost.
-            Otherwise ``None``.
+        limit (str): which limit stopped the call: ``"cost"``, ``"tokens"`` or ``"calls"``.
+        allowed (float): the limit itself.
+        used (float): what the calls in the ledger have used so far.
+        run (CodingRun | None): when :func:`reliacode.code` was stopped, the results finished
+            before the stop, so codes already paid for are not lost. Otherwise ``None``.
     """
 
     def __init__(
@@ -486,8 +548,9 @@ class LedgerError(ValueError):
     """A ledger file has lines that cannot be read. The message lists each one by its number.
 
     Attributes:
-        path: the ledger file.
-        problems: ``(line number, what is wrong)`` for every line that cannot be read.
+        path (pathlib.Path): the ledger file.
+        problems (tuple[tuple[int, str], ...]): the number of every line that cannot be read, with
+            what is wrong with it.
     """
 
     def __init__(self, path: Path, problems: list[tuple[int, str]]) -> None:
@@ -513,10 +576,20 @@ def read_ledger(path: str | os.PathLike[str]) -> tuple[LedgerEntry, ...]:
 
     Blank lines are skipped. Every other line must be a ledger line.
 
+    Args:
+        path: the ledger file, such as ``"ledger.jsonl"``.
+
     Raises:
         FileNotFoundError: there is no file at ``path``.
         LedgerError: some lines cannot be read. The error lists each one with its line number,
             so that no call is ever dropped without notice.
+
+    Example:
+        >>> calls = reliacode.read_ledger("ledger.jsonl")
+        >>> len(calls)
+        12
+        >>> calls[0].outcome, calls[0].prompt_tokens, calls[0].completion_tokens
+        ('answered', 260, 9)
     """
     path = _checked_path(path)
     if not path.is_file():
@@ -680,7 +753,11 @@ class Ledger:
         return self._calls
 
     def record(self, entry: LedgerEntry) -> None:
-        """Add one line to the end of the file and flush it to disk."""
+        """Add one line to the end of the file and flush it to disk.
+
+        Args:
+            entry: the line to add.
+        """
         if not isinstance(entry, LedgerEntry):
             raise TypeError("A ledger records LedgerEntry lines only.")
         line = json.dumps(entry.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
@@ -866,7 +943,10 @@ class Ledger:
     def check_price(self, model: str | None) -> None:
         """Refuse a cost limit at the start of a run when the model to be used has no price.
 
-        Nothing is checked when ``model`` is ``None`` (not known) or there is no cost limit.
+        Nothing is checked when there is no cost limit.
+
+        Args:
+            model: the model to be used, or ``None`` when it is not known and nothing is checked.
 
         Raises:
             BudgetError: the budget has a cost limit and the price table has no price for
@@ -971,22 +1051,29 @@ class Totals(_Record):
 
     Attributes:
         calls: the calls made.
-        answered, asked_again, missing, failed: the calls by outcome (see :class:`LedgerEntry`).
+        answered: the calls whose answer could be used.
+        asked_again: the calls whose answer could not be used, so that the model was asked again.
+        missing: the calls whose answer could not be used when no try was left.
+        failed: the calls that got no answer.
         attempts: the tries sent to the servers by the calls that got an answer, retries
             included. A failed call's tries are not known.
         texts: the different texts the calls were for (told apart by their hashes).
-        input_tokens, output_tokens: the token counts of the calls whose server reported
-            both, or ``None`` when no call could be counted.
+        input_tokens: the input tokens of the calls whose server reported both counts, or ``None``
+            when no call could be counted.
+        output_tokens: the output tokens of the same calls, or ``None``.
         calls_without_tokens: the calls whose token counts are not known, failed calls
             included.
         cost: the cost of the calls that have one, in the price table's currency, or ``None``.
         calls_without_cost: the calls with no cost, because a count or a price is missing.
         latency_seconds: the time spent waiting for answers, added up.
-        calls_per_text, input_tokens_per_text, output_tokens_per_text, cost_per_text: averages
-            over the texts.
-        cache_write_tokens, cache_read_tokens: the input tokens written to and read from a
-            prompt cache, added up over the calls whose server reported them, or ``None`` when
-            none did. They are part of ``input_tokens``.
+        calls_per_text: the calls, averaged over the texts.
+        input_tokens_per_text: the input tokens, averaged over the texts.
+        output_tokens_per_text: the output tokens, averaged over the texts.
+        cost_per_text: the cost, averaged over the texts.
+        cache_write_tokens: the input tokens written to a prompt cache, added up over the calls
+            whose server reported them, or ``None`` when none did. They are part of
+            ``input_tokens``.
+        cache_read_tokens: the input tokens read from a prompt cache, added up in the same way.
     """
 
     calls: int
@@ -1017,9 +1104,10 @@ class LedgerSummary(_Record):
         total: all calls.
         by_model: the calls to each model, under the name that was asked for.
         by_variable: the calls for each variable.
-        first_at, last_at: the times of the first and the last call, in UTC.
-        codebook_hashes, prompt_hashes: the codebook and prompt hashes seen, in the order they
-            first appear.
+        first_at: the time of the first call, in UTC.
+        last_at: the time of the last call, in UTC.
+        codebook_hashes: the codebooks' content hashes, in the order they first appear.
+        prompt_hashes: the prompts' hashes, in the order they first appear.
         served_as: for each model asked for, the names the server returned.
         prices: the price table the costs come from, with its currency and date.
     """
@@ -1050,7 +1138,11 @@ class LedgerSummary(_Record):
         ]
 
     def to_csv(self, path: str | os.PathLike[str]) -> None:
-        """Write :meth:`rows` to a CSV file. A value that is not known is left empty."""
+        """Write :meth:`rows` to a CSV file. A value that is not known is left empty.
+
+        Args:
+            path: the file to write, such as ``"summary.csv"``. A file that exists is replaced.
+        """
         fields = ["group", "name", *Totals.model_fields, "currency"]
         with Path(path).open("w", encoding="utf-8", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=fields)
@@ -1058,7 +1150,11 @@ class LedgerSummary(_Record):
             writer.writerows(self.rows())
 
     def to_json(self, path: str | os.PathLike[str]) -> None:
-        """Write the whole summary to a JSON file."""
+        """Write the whole summary to a JSON file.
+
+        Args:
+            path: the file to write, such as ``"summary.json"``. A file that exists is replaced.
+        """
         Path(path).write_text(self.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
 
@@ -1070,6 +1166,17 @@ def summarize(entries: Iterable[LedgerEntry], prices: PriceTable | None = None) 
         prices: the price table to cost the calls with. Without one, there are tokens and no
             costs. Costs are worked out from the lines and the table each time, so a summary
             can be made again with corrected prices.
+
+    Example:
+        A model on your own computer costs nothing, so its price is 0:
+
+        >>> free = reliacode.ModelPrice(input_per_million=0, output_per_million=0)
+        >>> prices = reliacode.PriceTable(
+        ...     currency="USD", read_on="2026-12-24", prices={"qwen3:4b": free}
+        ... )
+        >>> total = reliacode.summarize(reliacode.read_ledger("ledger.jsonl"), prices).total
+        >>> total.calls, total.input_tokens, total.output_tokens, total.cost
+        (12, 3113, 108, 0.0)
     """
     if prices is not None and not isinstance(prices, PriceTable):
         raise TypeError("prices should be a PriceTable(currency=..., read_on=..., prices=...).")
