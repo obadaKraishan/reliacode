@@ -46,6 +46,7 @@ The ledger <ledger>
 Reliability <reliability>
 Prevalence <prevalence>
 Methods text <methods>
+Privacy <privacy>
 ```
 
 ```{toctree}

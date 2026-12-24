@@ -11,7 +11,7 @@ with prompt caching and the Message Batches API (see
 **Privacy.** Text sent to a hosted endpoint leaves your computer and is handled under that
 service's terms, so read them before you send research data, and never send text you are not
 allowed to share. A local server keeps the text on your own machine, which is why the first
-example below uses one.
+example below uses one. [Privacy](privacy.md) has what to check first.
 
 ## A local server (Ollama)
 

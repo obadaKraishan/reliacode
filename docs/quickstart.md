@@ -268,6 +268,7 @@ for point in methods.still_to_write:
   out.
 - **Your own codebook,** with ordered categories too: [The codebook format](codebook-format.md).
 - **Another model, a hosted service, or all variables in one call:** [Backends](backends.md).
+- **What a hosted service gets to see:** [Privacy](privacy.md).
 - **Prices, and a budget that stops a run:** [The ledger](ledger.md).
 - **More coders, missing codes, and Cohen's kappa:** [Reliability](reliability.md).
 - **LaTeX and Word, and what the supplement holds:** [Methods text](methods.md).
