@@ -252,7 +252,7 @@ computed with reliacode 0.1.0 and codebook sha256:0a56109f...". The figures in t
 invented.
 
 `reliacode.methods_text()` writes such sentences from the results, with a table of every figure for
-the supplement: see [docs/methods.md](methods.md).
+the supplement: see [Methods text](methods.md).
 
 ## References
 

@@ -4,7 +4,11 @@ The pages are Markdown files that also read well on GitHub, so what only the sit
 here. Nothing here makes a page load something from another host: no font, script or counter.
 """
 
+import posixpath
+import re
 from importlib.metadata import version as version_of
+
+GITHUB = "https://github.com/obadaKraishan/reliacode"
 
 project = "reliacode"
 author = "Obada Kraishan"
@@ -34,7 +38,28 @@ html_copy_source = False
 copybutton_selector = "div:not(.highlight-text) > div.highlight pre"
 
 
+def links_to_github(page: str, text: str) -> str:
+    """The text of a page, with each link that leaves this folder leading to GitHub.
+
+    A link such as ``../examples/codebooks/`` works for readers on GitHub, but the site holds no
+    such file.
+    """
+
+    def address(link: re.Match[str]) -> str:
+        path = posixpath.normpath(posixpath.join("docs", posixpath.dirname(page), link[1]))
+        if path.startswith("docs/"):
+            return link[0]
+        return f"]({GITHUB}/{'tree' if link[1].endswith('/') else 'blob'}/main/{path})"
+
+    return re.sub(r"\]\((\.\./[^)]+)\)", address, text)
+
+
+def _read(app, page, source):
+    source[0] = links_to_github(page, source[0])
+
+
 def setup(app):
     from pygments.lexers.special import TextLexer
 
     app.add_lexer("csv", TextLexer)
+    app.connect("source-read", _read)

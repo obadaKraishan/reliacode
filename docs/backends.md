@@ -57,7 +57,7 @@ The key is read from the variable each time a request is sent and goes only into
 Authorization header. It is never stored on the backend, written to a log, shown in an error
 message or kept in a result. Requests to a hosted service may cost money: a ledger records the
 tokens and the cost of every call, and a budget stops a run before it passes a limit (see
-[ledger.md](ledger.md)).
+[The ledger](ledger.md)).
 
 ## Settings
 
@@ -439,7 +439,7 @@ Answers are used in order. A function of the messages can make the answers inste
 exception in the list (such as a `BackendError`) is raised in place of an answer, to test how
 your code handles problems. `backend.calls` keeps every request's messages. With
 `tokens=(120, 8)`, the fake also reports token counts, to test a budget (see
-[ledger.md](ledger.md)).
+[The ledger](ledger.md)).
 
 Any object with a `complete(messages, *, json_schema=None)` method that returns a
 `reliacode.Response` can be used as a backend.
