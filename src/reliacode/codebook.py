@@ -64,7 +64,12 @@ class _Model(BaseModel):
 
 
 class Example(_Model):
-    """An example of text that belongs in a category, with an optional note on why."""
+    """An example of text that belongs in a category.
+
+    Attributes:
+        text: the example itself.
+        note: why it belongs in the category, or ``None``.
+    """
 
     text: Text
     note: Text | None = None
@@ -77,7 +82,15 @@ class Example(_Model):
 
 
 class Category(_Model):
-    """One value a coder can choose for a variable."""
+    """One value a coder can choose for a variable.
+
+    Attributes:
+        code: what is recorded in the data. It is text, so ``code: 1`` is recorded as ``"1"``.
+        label: a readable name, or ``None``.
+        definition: when to choose this category.
+        examples: texts that belong in the category.
+        level: the category's rank in an ordinal variable, or ``None`` in a nominal one.
+    """
 
     code: Text
     label: Text | None = None
@@ -87,7 +100,18 @@ class Category(_Model):
 
 
 class Variable(_Model):
-    """One thing coders record for every unit, such as the dominant frame of an article."""
+    """One thing coders record for every unit, such as the dominant frame of an article.
+
+    Attributes:
+        name: the variable's name, which becomes a column in the coded data. It has letters, digits
+            and underscores, and starts with a letter.
+        label: a readable name, or ``None``.
+        definition: what the variable measures.
+        type: ``"ordinal"`` when the categories are ranked by their levels, else ``"nominal"``.
+        instructions: how to code this variable, or ``None``.
+        decision_rules: rules for hard cases.
+        categories: the categories to choose from, at least two.
+    """
 
     name: VariableName
     label: Text | None = None
@@ -139,7 +163,20 @@ class Variable(_Model):
 
 
 class Codebook(_Model):
-    """A content-analysis codebook."""
+    """A content-analysis codebook. :func:`load_codebook` reads one from its file.
+
+    Attributes:
+        name: a short name, such as ``news-frames``.
+        version: the codebook's own version, or ``None``.
+        title: the full title, or ``None``.
+        description: what the codebook measures, or ``None``.
+        language: the language of the texts to code, or ``None``.
+        unit_of_analysis: what gets one code per variable, such as one news article, or ``None``.
+        instructions: general instructions for coders, or ``None``.
+        authors: who wrote the codebook.
+        references: the published sources it builds on.
+        variables: what to code, at least one variable.
+    """
 
     name: Text
     version: Text | None = None
@@ -167,7 +204,14 @@ class Codebook(_Model):
         return self
 
     def variable(self, name: str) -> Variable:
-        """The variable called ``name``."""
+        """The variable called ``name``.
+
+        Args:
+            name: the variable's name in the codebook.
+
+        Raises:
+            KeyError: the codebook has no such variable. The message lists those it has.
+        """
         for variable in self.variables:
             if variable.name == name:
                 return variable
@@ -206,11 +250,30 @@ def _quoted(items: list[str]) -> str:
 
 
 def parse_codebook(text: str, source: str = "<string>") -> Codebook:
-    """Read a codebook from YAML text. ``source`` names the text in error messages.
+    """Read a codebook from YAML text.
+
+    Args:
+        text: the codebook, in YAML.
+        source: what error messages call the text, such as the name of its file.
 
     Raises:
         CodebookError: the text is not valid YAML or not a valid codebook. The error lists every
             problem found, each with its line number and a suggested fix.
+
+    Example:
+        >>> tone = reliacode.parse_codebook('''
+        ... name: tone
+        ... variables:
+        ...   - name: tone
+        ...     definition: How the writer speaks to other readers.
+        ...     categories:
+        ...       - code: polite
+        ...         definition: The writer is polite, or neither polite nor rude.
+        ...       - code: rude
+        ...         definition: The writer insults or mocks others.
+        ... ''')
+        >>> tone.variable("tone").codes
+        ('polite', 'rude')
     """
     try:
         loaded = load_yaml(text)
@@ -236,9 +299,19 @@ def parse_codebook(text: str, source: str = "<string>") -> Codebook:
 def load_codebook(path: str | os.PathLike[str]) -> Codebook:
     """Read a codebook from a YAML file (UTF-8, with or without a byte-order mark).
 
+    Args:
+        path: where the file is, such as ``"codebook.yaml"``.
+
     Raises:
         FileNotFoundError: there is no file at ``path``.
         CodebookError: the file is not UTF-8 text, not valid YAML, or not a valid codebook.
+
+    Example:
+        >>> codebook = reliacode.load_codebook("codebook.yaml")
+        >>> codebook.title
+        'Reader comments on car-free Saturdays'
+        >>> codebook.variable("stance").codes
+        ('support', 'oppose', 'unclear')
     """
     path = Path(path)
     try:

@@ -18,3 +18,10 @@ Reliability <reliability>
 Prevalence <prevalence>
 Methods text <methods>
 ```
+
+```{toctree}
+:hidden:
+:caption: Reference
+
+Codebooks <reference/codebooks>
+```

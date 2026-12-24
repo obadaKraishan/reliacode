@@ -16,10 +16,15 @@ copyright = "2026, Obada Kraishan"
 release = version = version_of("reliacode")
 language = "en"
 
-extensions = ["myst_parser", "sphinx_copybutton"]
+extensions = [
+    "myst_parser",
+    "sphinx.ext.autodoc",
+    "sphinx.ext.napoleon",
+    "sphinx_copybutton",
+]
 exclude_patterns = ["_build"]
-#: Print quotation marks as they are typed.
-smartquotes = False
+#: Print two hyphens as a dash, and quotation marks as they are typed.
+smartquotes_action = "D"
 
 # Markdown: links to headings, formulas between dollar signs, and links for bare addresses.
 # A dollar sign beside a digit or a space is a price.
@@ -29,6 +34,20 @@ myst_dmath_allow_digits = False
 myst_dmath_allow_space = False
 myst_linkify_fuzzy_links = False
 
+# The reference is written from the docstrings. A type comes from the code and stands beside the
+# parameter's or the field's description, not in the signature.
+autodoc_default_options = {"members": True, "exclude-members": "model_config"}
+autodoc_member_order = "bysource"
+autodoc_typehints = "description"
+autodoc_typehints_description_target = "documented_params"
+napoleon_numpy_docstring = False
+napoleon_use_ivar = True
+python_use_unqualified_type_names = True
+python_maximum_signature_line_length = 60
+toc_object_entries_show_parents = "hide"
+#: A name of reliacode that leads nowhere stops the build. Names of other packages stay as text.
+nitpick_ignore_regex = [("py:.*", r"(collections|datetime|httpx|os|pathlib|pydantic)\..+")]
+
 html_theme = "furo"
 html_title = "reliacode"
 html_baseurl = "https://obadakraishan.github.io/reliacode/"
@@ -36,10 +55,14 @@ html_theme_options = {"top_of_page_buttons": []}
 html_static_path = ["_static"]
 html_css_files = ["site.css"]
 html_copy_source = False
+html_use_index = False
 #: Sphinx's own way loads a script from another host (see _formula below).
 html_math_renderer = "mathml"
 #: A copy button for code, and none for what it prints.
 copybutton_selector = "div:not(.highlight-text) > div.highlight pre"
+#: Copy the lines after Python's prompts, without the prompts and without the output.
+copybutton_prompt_text = r">>> |\.\.\. "
+copybutton_prompt_is_regexp = True
 
 
 def links_to_github(page: str, text: str) -> str:
@@ -62,6 +85,14 @@ def _read(app, page, source):
     source[0] = links_to_github(page, source[0])
 
 
+def _signature(app, what, name, thing, options, signature, returns):
+    """Leave out the signature of a record or an error, because the list below it has the same
+    names. In other signatures, write a default that is a function by its name."""
+    if what in ("class", "exception") and "Args:" not in thing.__doc__:
+        return "", ""
+    return signature and (re.sub(r"<(?:built-in )?function (\w+)[^>]*>", r"\1", signature), returns)
+
+
 def _formula(translator, node):
     """Write a formula into the page as MathML, which a browser shows without a script."""
     from docutils import nodes
@@ -76,7 +107,13 @@ def _formula(translator, node):
 
 def setup(app):
     from pygments.lexers.special import TextLexer
+    from sphinx.domains.python import PyObject
 
     app.add_lexer("csv", TextLexer)
     app.add_html_math_renderer("mathml", (_formula, None), (_formula, None))
     app.connect("source-read", _read)
+    app.connect("autodoc-process-signature", _signature)
+    # Sphinx heads a record's fields with "Variables", which are something else in a codebook.
+    for field in PyObject.doc_field_types:
+        if field.name == "variable":
+            field.label = "Fields"
