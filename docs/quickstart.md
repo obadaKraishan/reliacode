@@ -125,9 +125,10 @@ c12 unclear
 ```
 
 `code()` asks the model about one comment at a time and checks each answer against the three codes.
-That can take a few minutes, and nothing leaves your computer. The run keeps how each code was
-obtained. The ledger, in the file `ledger.jsonl`, keeps a line for every call, without the comment
-and without the answer. If you run these lines again, the model is asked again and the ledger grows.
+Nothing leaves your computer. On a fast Mac, all twelve answers took about ten seconds, mostly to
+load the model. An older computer needs longer. The run keeps how each code was obtained. The
+ledger, in the file `ledger.jsonl`, keeps a line for every call, without the comment and without the
+answer. If you run these lines again, the model is asked again and the ledger grows.
 
 ## 4. Compare the model with two people
 
@@ -243,8 +244,8 @@ print(methods.text_markdown)
 One part should be the same in your text: `sha256:2515b4cd4dae` is the fingerprint of the codebook.
 If you see it too, you used exactly the codebook above.
 
-The text is in `methods.md` now, and `supplement.md` has the tables, the notes and the full prompt.
-Some things are in no record, so you write them yourself:
+The text is in `methods.md` now, and `supplement.md` has the tables, the full prompt and any notes
+on the figures. Some things are in no record, so you write them yourself:
 
 ```python
 for point in methods.still_to_write:
