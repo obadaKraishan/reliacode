@@ -8,6 +8,12 @@ div.math {
   text-decoration: none !important;
 }
 
+/* A long name in the reference moves to the next line whole. */
+.sig-name {
+  display: inline-block;
+  text-indent: 0;
+}
+
 /* On a phone, smaller letters let most tables fit the window. The others scroll sideways. */
 @media (max-width: 46em) {
   table.docutils {
