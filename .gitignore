@@ -39,3 +39,6 @@ htmlcov/
 .DS_Store
 .idea/
 .vscode/
+
+# The documentation site, built from docs/
+docs/_build/
