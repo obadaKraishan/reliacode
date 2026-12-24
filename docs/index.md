@@ -28,4 +28,5 @@ Coding texts <reference/coding>
 Backends <reference/backends>
 Message Batches <reference/batches>
 Ledger <reference/ledger>
+Reliability <reference/reliability>
 ```
