@@ -331,6 +331,26 @@ def of_signs(units: str = SIGNS[1]) -> MethodsText:
     )
 
 
+def of_coders(*names: str) -> MethodsText:
+    """A text and a supplement on both variables of the study's codebook: how far these coders
+    agree, which is always, and how common each code is, with their codes as the gold."""
+    values = {
+        variable.name: [variable.codes[n % len(variable.codes)] for n in range(60)]
+        for variable in CODEBOOK.variables
+    }
+    codes = coded(
+        CODEBOOK,
+        **{
+            variable: {"model": given} | dict.fromkeys(names, given[:30])
+            for variable, given in values.items()
+        },
+    )
+    return written(
+        reliability=codebook_reliability(CODEBOOK, codes, coders=names, seed=1, resamples=20),
+        prevalence=codebook_prevalence(CODEBOOK, codes, gold=names),
+    )
+
+
 def small(
     answers: list[str], codebook: Codebook = CODEBOOK, backend: object = None, **settings: object
 ) -> CodingRun:

@@ -1,5 +1,6 @@
-"""The paper of docs/methods.md compiles with pdfLaTeX, both around the study's text and around one
-made of signs of markup, and no line of them runs into the margin.
+"""The paper of docs/methods.md compiles with pdfLaTeX around the study's text, around texts made of
+signs of markup and around texts whose coders have long names, and no line of them runs into the
+margin.
 
 Few computers have LaTeX, so without it the papers are skipped. Where it has to be there, as in the
 job "LaTeX" of the checks, the variable RELIACODE_NEEDS_LATEX turns the skip into a failure."""
@@ -14,13 +15,21 @@ from pathlib import Path
 
 import pytest
 
-from methods_case import golden, of_signs
+from methods_case import golden, of_coders, of_signs
 from reliacode import MethodsText
 
 NEEDED = "RELIACODE_NEEDS_LATEX"
 #: How many points a line may be too wide: less than 2 millimeters, which few readers would see.
 MARGIN = 5.0
 PAGE = Path(__file__).parent.parent / "docs" / "methods.md"
+#: Two coders, whose columns have room for their names, and two groups of six, the most that one
+#: table holds, whose names LaTeX has to break.
+TWO = ("Alexandra", "Christopher")
+SIX = tuple(f"annotator{number}" for number in range(1, 7))
+OTHERS = (
+    *("annotator-1", "annotator_2", "MOHAMMED", "Anne-Catherine", "Venkataraman"),
+    "student.assistant",
+)
 
 
 def need_pdflatex() -> None:
@@ -56,8 +65,11 @@ def too_wide(log: str) -> list[float]:
 
 @pytest.mark.parametrize(
     "make",
-    [golden, partial(of_signs, "comments"), of_signs],
-    ids=["study", "signs", "units"],
+    [
+        *(golden, partial(of_signs, "comments"), of_signs),
+        *(partial(of_coders, *names) for names in (TWO, SIX, OTHERS)),
+    ],
+    ids=["study", "signs", "units", "two", "six", "others"],
 )
 def test_the_paper_compiles(make: Callable[[], MethodsText], tmp_path: Path) -> None:
     need_pdflatex()
