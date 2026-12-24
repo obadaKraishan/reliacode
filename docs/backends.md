@@ -147,7 +147,7 @@ These are quoted from each server's documentation as read on 2026-11-24. Nothing
 request was sent to either server. Both pages change, so read them again before a run.
 
 **Anthropic's OpenAI SDK compatibility endpoint** (base URL `https://api.anthropic.com/v1`). The
-quotes are from [OpenAI SDK compatibility](https://platform.claude.com/docs/en/api/openai-sdk),
+quotes are from [OpenAI SDK compatibility](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk),
 which shows no date.
 
 - **`temperature`:** "Between 0 and 1 (inclusive). Values greater than 1 are capped at 1. On
@@ -203,7 +203,7 @@ backend = reliacode.OpenAICompatibleBackend(
     `enable_thinking=False` in your `chat_template_kwargs`." (This is said of the Qwen3 series.)
   - The same page maps "`reasoning_effort` = `"low"`, `"medium"`, or `"high"` →
     `enable_thinking = true`" and "`reasoning_effort` = `"none"` → `enable_thinking = false`".
-    ([Reasoning outputs](https://docs.vllm.ai/en/latest/features/reasoning_outputs.html),
+    ([Reasoning outputs](https://docs.vllm.ai/en/latest/features/reasoning_outputs/),
     November 5, 2026.)
   - Neither page, nor vLLM's gpt-oss-120b recipe
     ([recipes.vllm.ai/openai/gpt-oss-120b](https://recipes.vllm.ai/openai/gpt-oss-120b), no
@@ -212,7 +212,7 @@ backend = reliacode.OpenAICompatibleBackend(
 - **Structured output:** the structured outputs page uses `response_format` with
   `"type": "json_schema"` on chat completions, and says: "Note that you can use reasoning with
   any provided structured outputs feature."
-  ([Structured outputs](https://docs.vllm.ai/en/latest/features/structured_outputs.html),
+  ([Structured outputs](https://docs.vllm.ai/en/latest/features/structured_outputs/),
   November 24, 2026.)
 - **Reasoning tokens:** "With `--reasoning-parser`, `/v1/chat/completions/batch` sums
   `reasoning_tokens` across conversations in `usage.completion_tokens_details`". The page says
@@ -796,7 +796,7 @@ and they change, so read them again before a run.
   of output tokens by category" and that "`output_tokens` remains the inclusive, authoritative
   total used for billing". Its `thinking_tokens` is the "Number of output tokens the model
   generated as internal reasoning, including the thinking-block delimiter tokens."
-- **The compatibility endpoint** ([OpenAI SDK compatibility](https://platform.claude.com/docs/en/api/openai-sdk)):
+- **The compatibility endpoint** ([OpenAI SDK compatibility](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)):
   "On Claude 5 models and Claude Mythos Preview, thinking is on by default, so you can omit the
   `thinking` field." Its table gives `reasoning_effort` as "Ignored".
 
