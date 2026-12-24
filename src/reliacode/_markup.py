@@ -93,9 +93,6 @@ class Paragraph:
 @dataclass(frozen=True)
 class Bullets:
     items: tuple[Line, ...]
-    #: Whether the lines end where their words do. So a list of references leaves no gaps before
-    #: a long address.
-    ragged: bool = False
 
 
 @dataclass(frozen=True)
@@ -487,9 +484,10 @@ def _latex_block(block: Block) -> str:
     if isinstance(block, Paragraph):
         return _latex_line(block.line)
     if isinstance(block, Bullets):
-        start = r"\begin{itemize}\raggedright" if block.ragged else r"\begin{itemize}"
+        # Each line ends where its words do. A long address, or a name in code, would otherwise
+        # leave wide gaps in the line before it, or run into the margin.
         items = [rf"\item {_guarded(_latex_line(item))}" for item in block.items]
-        return "\n".join([start, *items, r"\end{itemize}"])
+        return "\n".join([r"\begin{itemize}\raggedright", *items, r"\end{itemize}"])
     if isinstance(block, Table):
         return _latex_table(block)
     return _latex_listing(block.text)

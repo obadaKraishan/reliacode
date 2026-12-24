@@ -348,12 +348,10 @@ def test_a_long_passage_of_code_has_spaces_that_can_stretch() -> None:
     assert both(table(((Code(fields),),)))[1].count(r"\texttt{") == 1
 
 
-def test_a_list_of_references_is_set_ragged_right() -> None:
-    items = (("One.",), ("Two.",))
-    in_markdown, in_latex = both(Bullets(items, ragged=True))
-    assert in_markdown == both(Bullets(items))[0] == "- One.\n- Two.\n"
-    assert in_latex.startswith("\\begin{itemize}\\raggedright\n\\item One.\n")
-    assert both(Bullets(items))[1].startswith("\\begin{itemize}\n\\item One.\n")
+def test_the_lines_of_a_list_end_where_their_words_do() -> None:
+    in_markdown, in_latex = both(Bullets((("One.",), ("Two.",))))
+    assert in_markdown == "- One.\n- Two.\n"
+    assert in_latex == ("\\begin{itemize}\\raggedright\n\\item One.\n\\item Two.\n\\end{itemize}\n")
 
 
 def test_a_listing_keeps_its_lines_and_spaces() -> None:
