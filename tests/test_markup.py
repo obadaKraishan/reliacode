@@ -285,30 +285,37 @@ def test_a_word_from_outside_may_break_when_its_column_is_narrower() -> None:
         r"\raggedleft{}coder\_\allowbreak{}two (\%)",
         r"\raggedleft{}\textless{}\allowbreak{}b\textgreater{}\allowbreak{}h\textless{}/"
         r"\allowbreak{}b\textgreater{} (\%)",
-        r"\raggedleft{}\hspace*{0pt}annotator (\%)",
+        r"\raggedleft{}anno\-ta\-tor (\%)",
     ]
 
 
 @pytest.mark.parametrize(
     ("cell", "expected"),
     [
-        ((Given("annotator1"), " (%)"), r"\hspace*{0pt}annotator1 (\%)"),
-        # It would not hyphenate a word with a hyphen right after it.
-        ((Given("annotator-1"),), r"\hspace*{0pt}annotator\nobreak{}-\allowbreak{}1"),
-        ((Given("annotator_1"),), r"\hspace*{0pt}annotator\_\allowbreak{}1"),
-        ((Given("ben.christopher"),), r"ben.\hspace{0pt}christopher"),
-        ((Quoted("Misinformation"),), r"\hspace*{0pt}``Misinformation''"),
-        # The quotation marks take room too, and a longer label has only one of them there.
-        ((Quoted("noble"),), r"\hspace*{0pt}``noble''"),
+        ((Given("annotator1"), " (%)"), r"anno\-ta\-tor1 (\%)"),
+        ((Given("annotator-1"),), r"anno\-ta\-tor-\allowbreak{}1"),
+        ((Given("ben.christopher"),), r"ben.\allowbreak{}chris\-to\-pher"),
+        ((Given("Anna MOHAMMED"),), r"Anna MO\-HAM\-MED"),
+        # Where a syllable is too wide, or none is found, a break comes in the middle.
+        ((Given("Schwartz"),), r"Schw\-artz"),
+        ((Given("A2SUAM1J3GNN3B"),), r"A2S\-UAM1\-J3G\-NN3B"),
+        (
+            (Given("\u041a\u043e\u043d\u0441\u0442\u0430\u043d\u0442\u0438\u043d"),),
+            "\u041a\u043e\u043d\u0441\u0442\\-\u0430\u043d\u0442\u0438\u043d",  # Konstantin
+        ),
+        # The quotation marks take room as well.
+        ((Quoted("Misinformation"),), r"``Mi\-sin\-for\-ma\-tion''"),
+        ((Quoted("noble"),), r"``no\-ble''"),
         ((Quoted("noble act"),), "``noble act''"),
+        # What fits stays whole, and so do letters that join, signs, and the package's own words.
         ((Given("noble"),), "noble"),
-        # It can hyphenate a word that follows a space, and none of the package's own needs it.
-        ((Given("Anna Christopher"),), "Anna Christopher"),
+        ((Given("\u0645\u062d\u0645\u062f" * 3),), "\u0645\u062d\u0645\u062f" * 3),
+        ((Given("!" * 9),), "!" * 9),
         (("Without a model code",), "Without a model code"),
         ((Quoted(""),), "``''"),
     ],
 )
-def test_latex_can_hyphenate_a_word_that_is_wider_than_its_column(
+def test_a_word_from_outside_that_is_wider_than_its_column_may_be_hyphenated(
     cell: Line, expected: str
 ) -> None:
     columns = (Column(("Name",), 0.11), Column(("Rest",), 0.89))

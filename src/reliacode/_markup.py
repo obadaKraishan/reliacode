@@ -8,8 +8,7 @@ same words.
 
 LaTeX sets lines of a fixed width, and breaks no word that it cannot hyphenate. So its writer adds
 the places where a long word may break: a hash, an address, a name or a passage of code. A table's
-column can be narrower than one word, and LaTeX hyphenates no word at the start of a cell unless it
-is made to.
+column can be narrower than one word, so there it also adds the places for hyphens.
 
 A few signs in the package's own words are set differently by each writer: :data:`TIE`,
 :data:`MINUS`, :data:`LAMBDA` and :data:`DAGGER`.
@@ -284,11 +283,6 @@ _LATEX_SIGNS = str.maketrans({TIE: "~", MINUS: "$-$", LAMBDA: r"$\lambda$", DAGG
 _JOINED = re.compile(r"(?<=([-',]))(?=\1)")
 #: A place where a word may break without a hyphen.
 _BREAK = r"\allowbreak{}"
-#: LaTeX hyphenates only a word that follows a space. These two have no width: one stands before a
-#: long part of a word, where a line may also end, and one at the start of a cell, where none may.
-#: At the first one, LaTeX would leave an empty line above a word that it cannot hyphenate.
-_SPACE = r"\hspace{0pt}"
-_SPACE_AT_START = r"\hspace*{0pt}"
 #: A word longer than this may break across lines in a paragraph, and a word of code in a table's
 #: cell. Any other word in a cell may break when it is too long for the column.
 _LONG_IN_TEXT = 24
@@ -300,30 +294,53 @@ _SIGN = f"[{re.escape(string.punctuation)}]"
 #: apostrophe inside a word is no such sign, and neither is anything beyond ASCII, such as the
 #: vowel signs of Arabic or Hindi, which belong to the letter before them.
 _PARTS = re.compile(rf"(?:(?!{_SIGN}).|(?<=\w)'(?=\w))+{_SIGN}*|{_SIGN}+")
+#: The end of a syllable, more or less: a vowel and the consonants after it, before a consonant, a
+#: vowel and one more letter. "ch", "ph", "sh" and "th" stay together.
+_SYLLABLE = re.compile(
+    r"(?i)(?<=[^\W\d_])([aeiouy][^\W\d_aeiouy]*?)(?=(?:[cpst]h|[^\W\d_aeiouy])[aeiouy][^\W\d_])"
+)
 
 
 def _escaped_latex(text: str, *, code: bool = False) -> str:
     return _JOINED.sub("{}", one_line(text).translate(_LATEX_CODE if code else _LATEX))
 
 
-def _latex_words(text: str, longest: float) -> str:
-    """A text from outside, whose long words may break after their signs."""
-    return " ".join(_latex_word(word, longest) for word in one_line(text).split(" "))
+def _latex_words(text: str, room: float | None) -> str:
+    """A text from outside, in a paragraph or, with the ``room`` on a line, in a cell."""
+    return " ".join(_latex_word(word, room) for word in one_line(text).split(" "))
 
 
-def _latex_word(word: str, longest: float) -> str:
-    """One word. A long one may break after its signs, and LaTeX may hyphenate a part that is long
-    itself."""
-    if _width(word) <= longest:
+def _latex_word(word: str, room: float | None) -> str:
+    """One word. A long one may break after its signs, and, in a cell, LaTeX may also hyphenate a
+    part that is wider than the column. In a paragraph, LaTeX knows how to hyphenate."""
+    if _width(word) <= (_LONG_IN_TEXT if room is None else room):
         return _escaped_latex(word)
-    shown = ""
-    for part in _PARTS.findall(word):
-        text, between = _escaped_latex(part), _BREAK
-        if _width(part) > longest:
-            # LaTeX hyphenates no word with a hyphen right after it.
-            text, between = text.replace("-", r"\nobreak{}-", 1), _SPACE
-        shown += between + text if shown else text
-    return shown
+    parts = _PARTS.findall(word)
+    if room is None:
+        return _BREAK.join(map(_escaped_latex, parts))
+    return _BREAK.join(_hyphenated(part, room) for part in parts)
+
+
+def _hyphenated(part: str, room: float) -> str:
+    """A part of a word with the places where it may be hyphenated, if it is wider than its column:
+    after its syllables, and in the middle of what is still too wide.
+
+    LaTeX hyphenates no word at the start of a cell. Its rules for English also find few places in
+    a name: "MO-HAMMED" and "Venkatara-man" would still be wider than a narrow column.
+    """
+
+    def halves(text: str) -> list[str]:
+        if _width(text) <= room or len(text) < 4:
+            return [text]
+        middle = len(text) // 2
+        return [*halves(text[:middle]), *halves(text[middle:])]
+
+    # Only in an alphabet with capital letters: a hyphen would part the joined letters of Arabic.
+    hyphens = all(each.isascii() or each.lower() != each.upper() for each in part)
+    if _width(part) <= room or not hyphens or part[0] in string.punctuation:
+        return _escaped_latex(part)
+    syllables = _SYLLABLE.sub("\\1\0", part).split("\0")
+    return r"\-".join(_escaped_latex(each) for syllable in syllables for each in halves(syllable))
 
 
 def _latex_word_of_code(word: str, longest: float) -> str:
@@ -381,33 +398,19 @@ def hundredths_for(pieces: Line) -> int:
     return math.ceil(100 * (longest + 2) / 73)
 
 
-def _starts_too_wide(cell: Line, room: float) -> bool:
-    """Whether a cell starts with a word from outside that is wider than the column, up to the
-    first place where it may break."""
-    first = cell[0]
-    if not isinstance(first, Given | Quoted):
-        return False
-    text = one_line(first.text)
-    part = _PARTS.match(text.split(" ")[0])
-    start = part[0] if part else ""
-    marks = 0
-    if isinstance(first, Quoted):
-        marks = 2 if start == text else 1
-    return _width(start) + marks > room
-
-
 def _latex_line(pieces: Line, *, room: float | None = None) -> str:
     """The pieces of a paragraph or, with the ``room`` on a line of its column, of a cell."""
-    longest = _LONG_IN_TEXT if room is None else room
     parts = []
     for piece in pieces:
         if isinstance(piece, str):
             text = _JOINED.sub("{}", piece.translate(_LATEX))
             parts.append(text.translate(_LATEX_SIGNS))
         elif isinstance(piece, Given):
-            parts.append(_latex_words(piece.text, longest))
+            parts.append(_latex_words(piece.text, room))
         elif isinstance(piece, Quoted):
-            text = _latex_words(piece.text, longest)
+            # The quotation marks take room too: both beside a word that is alone, else one.
+            marks = 1 if " " in one_line(piece.text) else 2
+            text = _latex_words(piece.text, None if room is None else room - marks)
             # An apostrophe at the end would join the closing marks.
             text += "{}" if text.endswith("'") else ""
             parts.append(f"``{text}''")
@@ -431,10 +434,7 @@ def _latex_table(table: Table) -> str:
         # The "{}" keeps the end of the row before from taking a first "[" or "*". It also keeps
         # the number for those who convert the file: pandoc drops one right after the command.
         side = r"\raggedleft{}" if column.right else r"\raggedright{}"
-        room = _room(column.share)
-        text = _latex_line(content, room=room)
-        if text and _starts_too_wide(content, room):
-            side += _SPACE_AT_START
+        text = _latex_line(content, room=_room(column.share))
         return f"{side}{text}" if text else ""
 
     def row(cells: Iterable[Line]) -> str:

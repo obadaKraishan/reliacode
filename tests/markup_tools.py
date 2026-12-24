@@ -121,7 +121,7 @@ _COMMANDS = {
     **{"small": 0, "ttfamily": 0, "raggedright": 0, "raggedleft": 0, "par": 0, "item": 0},
     **{"toprule": 0, "midrule": 0, "bottomrule": 0, "endhead": 0, "tabularnewline": 0},
     **{"mbox": 1, "setlength": 2, "addtocounter": 2, "multicolumn": 2, "allowbreak": 0},
-    **{"frenchspacing": 0, "nobreak": 0, "hspace": 1, "hspace*": 1},
+    "frenchspacing": 0,
 }
 _SPACES = {"par", "item", "tabularnewline", "section*", "subsection*", "subsubsection*"}
 _MATH = {r"$\lambda$": "\u03bb", r"$\dagger$": "\u2020", "$-$": "-"}
@@ -183,6 +183,8 @@ def words_of_latex(source: str) -> list[str]:
                 if name == "tabularnewline":
                     assert (cells, environments[-1:]) == (columns, ["longtable"]), rest[:80]
                     cells = 1
+        elif rest.startswith(r"\-"):  # a place for a hyphen
+            at += 2
         elif re.match(r"\\[{}$&#%_]", rest):
             seen.append(rest[1])
             at += 2
