@@ -43,7 +43,7 @@ autodoc_typehints_description_target = "documented_params"
 napoleon_numpy_docstring = False
 napoleon_use_ivar = True
 python_use_unqualified_type_names = True
-python_maximum_signature_line_length = 60
+python_maximum_signature_line_length = 75
 toc_object_entries_show_parents = "hide"
 #: The types of these packages stand on the pages by their short names, such as datetime, without a
 #: link. Any other name that leads nowhere stops the build.

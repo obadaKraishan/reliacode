@@ -93,15 +93,24 @@ class _Record(BaseModel):
 class RequestParameters(_Record):
     """What was asked of a backend: where the request went, which model, and which settings.
 
-    ``temperature`` is ``None`` when no temperature was sent. ``extra_body`` holds the extra
-    request fields that were sent as given, such as ``{"reasoning_effort": "low"}``; it is
-    empty when there were none. A field whose name looks like a credential is refused.
+    A setting is ``None`` when it was not sent, so that the server's or the model's own default
+    applied. The last four are set by :class:`~reliacode.AnthropicBackend` and are ``None`` for
+    the other backends.
 
-    The last four are set by :class:`~reliacode.AnthropicBackend` and are ``None`` for the
-    other backends: ``api_version`` is the ``anthropic-version`` header sent, ``thinking`` the
-    thinking setting sent (``None`` when none was sent, so the model's default applied),
-    ``effort`` the effort level sent, and ``cache`` the cache's time to live (``"5m"`` or
-    ``"1h"``) when the system prompt was marked for caching, or ``None`` when it was not.
+    Attributes:
+        endpoint: the address the request went to.
+        model: the model's name, as it was asked for.
+        temperature: the sampling temperature.
+        seed: the random seed.
+        max_tokens: the limit on the length of the answer, in tokens.
+        structured_output: whether the JSON Schema of the answer was sent.
+        extra_body: the extra request fields, as they were sent, such as
+            ``{"reasoning_effort": "low"}``. A field whose name looks like a credential is refused.
+        api_version: the ``anthropic-version`` header.
+        thinking: the thinking setting.
+        effort: the effort level.
+        cache: the cache's time to live, ``"5m"`` or ``"1h"``, when the system prompt was marked
+            for caching.
     """
 
     endpoint: str
@@ -128,19 +137,35 @@ class Response(_Record):
     """One answer from a backend, with everything needed to report how it was obtained.
 
     Token counts, ids and the fingerprint are ``None`` when the server did not report them: a
-    missing count is never recorded as zero. ``model`` is the model name as the server returned
-    it, which can differ from the name that was asked for (``parameters.model``).
+    missing count is never recorded as zero.
 
-    ``reasoning_tokens`` is the number of tokens the model spent reasoning (or thinking) before
-    it answered, when the server reports it (``usage.completion_tokens_details.reasoning_tokens``).
-    In that format they are part of ``completion_tokens``, not added to it.
-
-    ``cache_read_tokens`` and ``cache_write_tokens`` count the input tokens read from and written
-    to a prompt cache, when the server reports them. Like the reasoning tokens, they are part of
-    ``prompt_tokens``, which is always the whole input. ``cache_write_1h_tokens`` says how many
-    of the written tokens went to a one-hour cache (the rest went to a five-minute cache), when
-    the server says. ``batch_id`` and ``custom_id`` name the batch and the request within it
-    when the answer came through a batch (see :func:`~reliacode.code_in_batches`).
+    Attributes:
+        text: the answer's text.
+        model: the model's name as the server returned it, which can differ from the name that was
+            asked for (``parameters.model``).
+        parameters: what was asked, and with which settings.
+        prompt_tokens: the input tokens. This is always the whole input, cached or not.
+        completion_tokens: the output tokens, with the reasoning tokens among them.
+        total_tokens: the input and the output tokens together.
+        finish_reason: why the answer ended, in the server's own word, such as ``"stop"``.
+        response_id: the server's id for the answer.
+        request_id: the server's id for the request.
+        system_fingerprint: the server's label for the setup that gave the answer.
+        latency_seconds: how long the answer took, by the try that got it. For an answer from a
+            batch, how long the batch took.
+        attempts: how many tries it took, retries included.
+        created_at: when the answer came, in UTC.
+        reasoning_tokens: the tokens the model spent reasoning (or thinking) before it answered.
+            They are part of ``completion_tokens``.
+        cache_write_tokens: the input tokens written to a prompt cache. They are part of
+            ``prompt_tokens``.
+        cache_write_1h_tokens: how many of the written tokens went to a one-hour cache. The rest
+            went to a five-minute cache.
+        cache_read_tokens: the input tokens read from a prompt cache. They are part of
+            ``prompt_tokens``.
+        batch_id: the batch the answer came through, or ``None`` (see
+            :func:`~reliacode.code_in_batches`).
+        custom_id: the request's id within the batch, or ``None``.
     """
 
     text: str
@@ -173,15 +198,20 @@ class Response(_Record):
 
 @runtime_checkable
 class Backend(Protocol):
-    """Anything that can answer chat messages: the interface the rest of reliacode uses."""
+    """Anything that can answer chat messages: the interface the rest of reliacode uses.
+
+    To use a server that no backend here speaks to, write a class with a ``complete`` method like
+    this one. When it has no answer, it raises a :class:`BackendError`.
+    """
 
     def complete(
         self, messages: Sequence[Message], *, json_schema: Mapping[str, Any] | None = None
     ) -> Response:
-        """Send ``messages`` and return the answer.
+        """Send the messages and return the answer.
 
         Args:
-            messages: the conversation so far, oldest first.
+            messages: the conversation so far, oldest first, with each message written as
+                ``{"role": "user", "content": "..."}``.
             json_schema: if given, the JSON Schema the answer should follow. A backend may pass
                 it on to the server (structured output) or ignore it; the caller checks the
                 answer either way.
@@ -192,11 +222,16 @@ class Backend(Protocol):
 class BackendError(RuntimeError):
     """A backend could not give an answer. The message says what went wrong, where, and what to try.
 
+    A backend of your own raises it in the same way, and ``code()`` then stops::
+
+        raise BackendError("The lab's server is switched off.", reason="no_server")
+
     Attributes:
-        reason: a short label for the kind of problem, such as ``"no_server"`` or
+        reason (str): a short label for the kind of problem, such as ``"no_server"`` or
             ``"rate_limited"``, for code that handles some problems differently.
-        endpoint: the address the request went to.
-        status: the HTTP status code of the server's last answer, or ``None`` if there was none.
+        endpoint (str | None): the address the request went to.
+        status (int | None): the HTTP status code of the server's last answer, or ``None`` if there
+            was none.
     """
 
     def __init__(
@@ -296,7 +331,12 @@ class FakeBackend:
     def complete(
         self, messages: Sequence[Message], *, json_schema: Mapping[str, Any] | None = None
     ) -> Response:
-        """Return the next scripted answer (or raise the next scripted exception)."""
+        """Return the next scripted answer (or raise the next scripted exception).
+
+        Args:
+            messages: the conversation so far, oldest first. ``calls`` keeps it.
+            json_schema: the JSON Schema of the answer, if there is one. ``json_schemas`` keeps it.
+        """
         checked = check_messages(messages)
         self.calls.append(checked)
         self.json_schemas.append(json_schema)
@@ -508,7 +548,12 @@ class OpenAICompatibleBackend:
     def complete(
         self, messages: Sequence[Message], *, json_schema: Mapping[str, Any] | None = None
     ) -> Response:
-        """Send ``messages`` to the server and return its answer as a :class:`Response`.
+        """Send the messages to the server and return its answer.
+
+        Args:
+            messages: the conversation so far, oldest first.
+            json_schema: the JSON Schema the answer should follow, if there is one. It is sent when
+                ``structured_output`` is on.
 
         Raises:
             BackendError: the server could not be reached, refused the request, or answered in

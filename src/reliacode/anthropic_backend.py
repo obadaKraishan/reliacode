@@ -117,8 +117,8 @@ class AnthropicBackend:
             response's ``parameters.extra_body``. Fields the backend sets itself are refused,
             and so is any field whose name looks like a credential.
         base_url: the API's address, ``"https://api.anthropic.com"`` by default.
-        api_version: the ``anthropic-version`` header, pinned to :data:`API_VERSION` by default
-            and recorded in every response.
+        api_version: the ``anthropic-version`` header, which is recorded in every response. The
+            default is the version this backend was written for.
         timeout: how many seconds to wait for each answer.
         max_retries: how many times to try again after "overloaded" (status 529), "too many
             requests" (429), another server error, a timeout or a broken connection. Waits grow
@@ -221,7 +221,12 @@ class AnthropicBackend:
     def complete(
         self, messages: Sequence[Message], *, json_schema: Mapping[str, Any] | None = None
     ) -> Response:
-        """Send ``messages`` to the Messages API and return its answer as a :class:`Response`.
+        """Send the messages to the Messages API and return its answer.
+
+        Args:
+            messages: the conversation so far, oldest first.
+            json_schema: the JSON Schema the answer should follow, if there is one. It is sent when
+                ``structured_output`` is on.
 
         Raises:
             BackendError: the API could not be reached, refused the request, or answered in a
