@@ -76,3 +76,18 @@ def test_the_sidebar_leads_to_every_page_and_to_files_that_exist() -> None:
 def test_the_citation_names_this_version() -> None:
     """When it fails after a release, the whole page needs a look: it says there is none yet."""
     assert PAGES["citing"].count(CONF["release"]) == 2
+
+
+@pytest.mark.parametrize("file", ["README.md", "CONTRIBUTING.md", "CHANGELOG.md", "pyproject.toml"])
+def test_a_link_to_the_site_leads_to_one_of_its_pages(file: str) -> None:
+    text = (ROOT / file).read_text(encoding="utf-8")
+    pages = re.findall(rf"{re.escape(CONF['html_baseurl'])}([\w/.-]*)", text)
+    assert pages
+    for page in pages:
+        assert (page.removesuffix(".html") or "index") in PAGES, page
+
+
+def test_contributing_builds_the_site_as_the_checks_do() -> None:
+    command = "sphinx-build -n -W --keep-going -b html docs docs/_build/html\n"
+    for file in ("CONTRIBUTING.md", ".github/workflows/docs.yml"):
+        assert command in (ROOT / file).read_text(encoding="utf-8")

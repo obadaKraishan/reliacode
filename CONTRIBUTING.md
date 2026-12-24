@@ -26,14 +26,22 @@ uv run pytest --cov=reliacode                      # with coverage (CI requires 
 uv run ruff check . && uv run ruff format --check .  # lint and format
 ```
 
+The [documentation site](https://obadakraishan.github.io/reliacode/) is built from `docs/`, and its
+reference from the docstrings. This command writes the pages to `docs/_build/html`. Sphinx needs
+Python 3.13, so run `uv sync` afterwards to go back to the Python you had:
+
+```bash
+uv run --python 3.13 --group docs sphinx-build -n -W --keep-going -b html docs docs/_build/html
+```
+
 ## Workflow
 `main` is protected: nobody pushes to it directly, the maintainer included.
 1. Start from an issue. Open one first if there is none.
 2. Work on a branch named for the change, such as `feature/backend-adapter` or `fix/yaml-tabs`,
    in small commits.
 3. Open one pull request per issue, and write `Closes #N` in its description.
-4. Merge when CI is green on all four Python versions. Pull requests are merged with a merge
-   commit, never squashed, so the history keeps every commit.
+4. Merge when every check is green: the four Python versions, LaTeX and the documentation site.
+   Pull requests are merged with a merge commit, never squashed, so the history keeps every commit.
 
 ## Pull requests
 - Keep each pull request to one change, with tests for new behavior and for every bug fix.
