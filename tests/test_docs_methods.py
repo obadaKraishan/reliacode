@@ -1,12 +1,12 @@
 """The examples in docs/methods.md and the README run, and the page shows what they print. The
-sentences and limits that the page names are the real ones, and its LaTeX document compiles."""
+sentences and limits that the page names are the real ones. test_latex.py compiles its LaTeX
+document."""
 
 import contextlib
 import csv
 import io
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -200,13 +200,5 @@ def test_the_latex_document_loads_what_the_supplement_needs() -> None:
     assert needs == ["longtable", "booktabs"]
     assert all(rf"\usepackage{{{name}}}" in document for name in needs)
     assert re.findall(r"\\input\{(\w+)\}", document) == ["methods", "supplement"]
-
-
-@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not on this computer")
-def test_the_latex_document_compiles(tmp_path: Path) -> None:
-    golden().save(tmp_path / "methods.tex", tmp_path / "supplement.tex")
-    (tmp_path / "paper.tex").write_text(dict(BLOCKS)["latex"], encoding="utf-8")
-    command = ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "paper.tex"]
-    done = subprocess.run(command, cwd=tmp_path, capture_output=True, timeout=300)
-    assert done.returncode == 0, done.stdout.decode("utf-8", "replace")[-3000:]
-    assert (tmp_path / "paper.pdf").stat().st_size > 0
+    # Without it, a sentence with an interval, which never breaks, can run into the margin.
+    assert r"\setlength{\emergencystretch}{3em}" in document

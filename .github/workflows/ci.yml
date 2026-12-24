@@ -40,3 +40,37 @@ jobs:
 
       - name: Test (pytest)
         run: uv run pytest --cov=reliacode --cov-report=term-missing
+
+  latex:
+    name: LaTeX
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the project
+        run: uv sync --locked
+
+      - name: Install LaTeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended lmodern
+
+      - name: Compile the methods text (pytest)
+        env:
+          RELIACODE_NEEDS_LATEX: "1"
+        run: uv run pytest tests/test_latex.py -rP --basetemp="$RUNNER_TEMP/latex"
+
+      - name: Keep the papers and their logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: latex
+          path: |
+            ${{ runner.temp }}/latex/*[0-9]/paper.log
+            ${{ runner.temp }}/latex/*[0-9]/paper.pdf

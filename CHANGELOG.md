@@ -251,6 +251,12 @@ All notable changes to this project are recorded here. The format follows
     run's calls. The message shows how to summarize only the right lines.
   - `reliacode.MethodsText` holds both texts in both formats, and `still_to_write` lists what only
     the author can say. `save()` writes them to `.md` or `.tex` files.
+  - In LaTeX, long hashes, addresses, names and passages of code break across lines and do not run
+    into the margin. In the tables, a coder's column grows with the coder's name, and LaTeX
+    hyphenates a name that still does not fit. The prompts are printed as they were typed, with
+    even spaces and straight apostrophes, which needs a LaTeX from 2020 or later. A new job in the
+    checks compiles the document of `docs/methods.md` on every pull request.
+  - No sentence of the text starts with a figure: "Six models", or "In all, 12 models".
   - `docs/methods.md`: an example, what each record adds, how figures are rounded, what to read
     before publishing, a minimal LaTeX document, and tables of what the text covers of the GUIDE-LLM
     checklist (Feuerriegel et al., 2026) and of Lombard, Snyder-Duch and Bracken (2002).

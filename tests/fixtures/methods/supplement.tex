@@ -201,7 +201,7 @@ These are the notes that reliacode keeps with its figures, word for word. The pa
 
 \subsubsection*{Table S7: prevalence}
 
-\begin{itemize}
+\begin{itemize}\raggedright
 \item ``Main form of incivility'' (\texttt{incivility\_form}): The model-only figure is the share of the units with a model code that the model gave each code. It has no interval, and it carries the model's errors, which the PPI figure corrects. The gold coders gave different codes to 6 units. Each counts as the share of the coders who gave each code.
 \item ``Accusation of lying'' (\texttt{lying}): The tuned weight was 1.07, above 1, so it is set to 1 (plain PPI). Only 4 of the 200 gold units have \symbol{34}lying\symbol{34} (fewer than 10), so the normal interval may be poor. The strata \symbol{34}forum\symbol{34} (50\% of the population; 0 of 100 gold units) and \symbol{34}news\symbol{34} (50\% of the population; 4 of 100 gold units) each hold a large share of the population, but few of their gold units have \symbol{34}lying\symbol{34} (fewer than 5 in each), so the interval may cover less than its nominal 95\%. See \symbol{34}How well the interval covers\symbol{34} in docs/prevalence.md.
 \item ``Vulgarity'' (\texttt{vulgarity}): Only 6 of the 200 gold units have \symbol{34}vulgarity\symbol{34} (fewer than 10), so the normal interval may be poor. The stratum \symbol{34}news\symbol{34} holds 50\% of the population, but only 0 of its 100 gold units have \symbol{34}vulgarity\symbol{34} (fewer than 5), so the interval may cover less than its nominal 95\%. See \symbol{34}How well the interval covers\symbol{34} in docs/prevalence.md.
@@ -214,7 +214,7 @@ In these messages, \texttt{\{text\}} stands for the text to code, \texttt{\{prob
 
 \subsubsection*{System message}
 
-{\ttfamily\small\raggedright
+{\ttfamily\small\raggedright\frenchspacing
 You are a careful coder in a quantitative content analysis. Code every variable below for the text you are given, following the codebook below exactly.\par
 \mbox{}\par
 Codebook: Incivility in reader comments (example), version 0.1\par
@@ -228,7 +228,7 @@ Definition: The most prominent form of uncivil language in the comment.\par
 Decision rules:\par
 - If the comment uses more than one form, code the one that takes up most of the comment.\par
 - If two forms are equally prominent, code the one that appears first.\par
-- Quoting someone else's uncivil words in order to criticize them is not incivility.\par
+- Quoting someone else\textquotesingle{}s uncivil words in order to criticize them is not incivility.\par
 \mbox{}\par
 Categories (choose exactly one):\par
 - none (None): The comment contains no uncivil language.\par
@@ -269,7 +269,7 @@ Write nothing else.\par
 
 \subsubsection*{User message}
 
-{\ttfamily\small\raggedright
+{\ttfamily\small\raggedright\frenchspacing
 Text to code:\par
 \mbox{}\par
 \{text\}\par
@@ -277,15 +277,15 @@ Text to code:\par
 
 \subsubsection*{Second ask, after an answer that could not be used}
 
-{\ttfamily\small\raggedright
+{\ttfamily\small\raggedright\frenchspacing
 That answer cannot be used as it is:\par
 \{problems\}\par
-Answer again with only a JSON object with one field for each variable (\{names\}), each holding one of that variable's codes. Write nothing else.\par
+Answer again with only a JSON object with one field for each variable (\{names\}), each holding one of that variable\textquotesingle{}s codes. Write nothing else.\par
 }
 
 \subsection*{References}
 
-\begin{itemize}
+\begin{itemize}\raggedright
 \item Angelopoulos, A. N., Bates, S., Fannjiang, C., Jordan, M. I., \& Zrnic, T. (2023). Prediction-powered inference. \emph{Science, 382}(6671), 669-674. \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}1126/\allowbreak{}science.\allowbreak{}adi6000}
 \item Angelopoulos, A. N., Duchi, J. C., \& Zrnic, T. (2023). \emph{PPI++: Efficient prediction-powered inference} (arXiv:2311.01453). arXiv. \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}48550/\allowbreak{}arXiv.\allowbreak{}2311.\allowbreak{}01453}
 \item Cohen, J. (1960). A coefficient of agreement for nominal scales. \emph{Educational and Psychological Measurement, 20}(1), 37-46. \texttt{https://\allowbreak{}doi.\allowbreak{}org/\allowbreak{}10.\allowbreak{}1177/\allowbreak{}001316446002000104}

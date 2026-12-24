@@ -18,7 +18,7 @@ from datetime import date, datetime, timezone
 from functools import cached_property
 from urllib.parse import urlsplit
 
-from reliacode._markup import MINUS, TIE, Code, Given, Line, Piece, Quoted, line
+from reliacode._markup import MINUS, TIE, Code, Given, Hash, Line, Piece, Quoted, line
 from reliacode.backends import _LOCAL_HOSTS, RequestParameters, Response
 from reliacode.batches import BatchRun
 from reliacode.codebook import Codebook
@@ -240,6 +240,14 @@ def many(count: int, singular: str, plural: str) -> str:
     return f"{count:,} {singular if count == 1 else plural}"
 
 
+_FIRST_WORDS = ("One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")
+
+
+def starting(count: int) -> str:
+    """A count at the start of a sentence, which is never a figure: "Six", or "In all, 12"."""
+    return _FIRST_WORDS[count - 1] if count <= len(_FIRST_WORDS) else f"In all, {count:,}"
+
+
 def as_json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)
 
@@ -334,10 +342,10 @@ def model_last(coders: Iterable[str], models: Iterable[str]) -> list[str]:
     return sorted(coders, key=lambda name: name in models)
 
 
-def short_hash(digest: str) -> Given:
+def short_hash(digest: str) -> Hash:
     """A hash as a sentence gives it: its first 12 digits. The supplement gives all 64."""
     name, _, digits = digest.rpartition(":")
-    return Given(f"{name}:{digits[:12]}")
+    return Hash(f"{name}:{digits[:12]}")
 
 
 # A run -----------------------------------------------------------------------------------------

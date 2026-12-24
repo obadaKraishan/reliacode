@@ -19,7 +19,7 @@ import pytest
 
 import reliacode
 from helpers import EXAMPLES, FakeBatchAPI, FakeClock, matrix_rows
-from markup_tools import same_words
+from markup_tools import SPECIAL, same_words
 from reliacode import (
     AnthropicBackend,
     BackendError,
@@ -39,6 +39,7 @@ from reliacode import (
     VariableReliability,
     code_in_batches,
     codebook_prevalence,
+    codebook_reliability,
     coding,
     load_codebook,
     parse_codebook,
@@ -267,7 +268,8 @@ def written(
     codebook: Codebook = CODEBOOK, units: str = "comments", **inputs: object
 ) -> MethodsText:
     """What methods_text() writes, once both formats are found to say the same words, the tables
-    to be numbered in order, and the text to point to tables that exist."""
+    to be numbered in order, the text to point to tables that exist, and no sentence of the text
+    or of the supplement's paragraphs to start with a figure."""
     made = methods_text(codebook, units=units, **inputs)
     same_words(made.text_markdown, made.text_latex)
     same_words(made.supplement_markdown, made.supplement_latex)
@@ -275,6 +277,10 @@ def written(
     assert titles == [str(number) for number in range(1, len(titles) + 1)]
     pointers = re.findall(r"\bTables? (S\d+(?:(?:, | and | to )S\d+)*)", made.text_markdown)
     assert {*re.findall(r"\d+", " ".join(pointers))} <= {*titles}
+    outside = re.sub(r"(?ms)^(`{3,})text$.*?^\1$", "", made.supplement_markdown)
+    prose = re.findall(r"(?m)^(?![|#-]|\*\*Table).+", f"{made.text_markdown}\n{outside}")
+    figures_first = re.findall(r"(?m)(?:^|\. )(\d.*)", "\n".join(prose))
+    assert not figures_first, f"a sentence starts with a figure: {figures_first}"
     return made
 
 
@@ -284,6 +290,65 @@ def golden() -> MethodsText:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(reliacode, "__version__", "0.1.0")
         return written(**study().inputs)
+
+
+#: The signs of markup, once after a "[" and once after a "*", which LaTeX could take for a part of
+#: the command before them, and once as they are.
+SIGNS = tuple(f"{start}{SPECIAL}" for start in ("[", "*", ""))
+
+
+def of_signs(units: str = SIGNS[1]) -> MethodsText:
+    """A text and a supplement in which almost every word from outside the package is made of signs
+    of markup: the codebook's, the names of coders and strata, the settings, the gold rule, and
+    also ``units``."""
+    first, second, third = SIGNS
+    lines = [f"name: {json.dumps(first)}", f"title: {json.dumps(second)}"]
+    lines += [f"version: {json.dumps(third)}", "variables:", "  - name: v"]
+    lines += [f"    label: {json.dumps(first)}", "    definition: Invented.", "    categories:"]
+    for code, label in ((first, second), (second, None), ("*starred", "[off-topic]")):
+        shown = "" if label is None else f", label: {json.dumps(label)}"
+        lines.append(f"      - {{code: {json.dumps(code)}, definition: Invented.{shown}}}")
+    codebook = parse_codebook("\n".join(lines))
+    values = list(codebook.variables[0].codes) * 10
+    people = ["[anna]", "*ben", SPECIAL.strip()]
+    codes = coded(codebook, v={"model": values * 2} | dict.fromkeys(people, values))
+    run = with_settings(
+        small([json.dumps({"v": code}) for code in values[:2]], codebook),
+        model=SPECIAL,
+        extra_body={SPECIAL: "*"},
+        effort=SPECIAL,
+    )
+    pair = variable_reliability(codebook, codes, "v", coders=people[:2], seed=1, resamples=20)
+    strata = {str(n): ("[early]", "*late")[n % 2] for n in range(1, 61)}
+    return written(
+        codebook,
+        units=units,
+        run=with_answers(run, lambda *_: {"model": f"{SPECIAL}2"}),
+        reliability=[codebook_reliability(codebook, codes, seed=1, resamples=20), pair],
+        prevalence=codebook_prevalence(
+            codebook, codes, gold=people, gold_rule=first, strata=strata
+        ),
+    )
+
+
+def of_coders(*names: str) -> MethodsText:
+    """A text and a supplement on both variables of the study's codebook: how far these coders
+    agree, which is always, and how common each code is, with their codes as the gold."""
+    values = {
+        variable.name: [variable.codes[n % len(variable.codes)] for n in range(60)]
+        for variable in CODEBOOK.variables
+    }
+    codes = coded(
+        CODEBOOK,
+        **{
+            variable: {"model": given} | dict.fromkeys(names, given[:30])
+            for variable, given in values.items()
+        },
+    )
+    return written(
+        reliability=codebook_reliability(CODEBOOK, codes, coders=names, seed=1, resamples=20),
+        prevalence=codebook_prevalence(CODEBOOK, codes, gold=names),
+    )
 
 
 def small(

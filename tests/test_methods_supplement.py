@@ -2,7 +2,6 @@
 one is read in both formats, which must say the same words. The figures come from the invented
 study in methods_case.py."""
 
-import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -18,6 +17,7 @@ from methods_case import (
     NEWS,
     PRICES,
     SEVERITY,
+    SIGNS,
     agree,
     answer,
     batch_run,
@@ -26,6 +26,7 @@ from methods_case import (
     frames,
     ledger_with,
     many_variables,
+    of_signs,
     small,
     strata_of,
     study,
@@ -476,6 +477,28 @@ def test_the_shares_of_many_coders_take_several_tables() -> None:
     assert first.headings == ["Code", *(f"{name} (%)" for name in "abcdef")]
     assert second.title.startswith("How often g and the model gave each code of")
     assert second.headings == ["Code", "g (%)", "the model (%)"]
+
+
+@pytest.mark.parametrize(
+    ("coders", "expected"),
+    [
+        (("anna", "ben"), [78, 11, 11]),
+        (("Alexandra", "Christopher"), [68, 15, 17]),
+        (("anna", "ben", "carl", "Christopher", "model"), [39, 11, 11, 11, 17, 11]),
+        # Six columns take as much of the line as the coders ever get.
+        (tuple(f"annotator{number}" for number in range(1, 7)), [34, *[11] * 6]),
+        # Where not all names fit, the widest columns give way.
+        (("Wilhelmina-Christine", "Christopher", "anna", "ben", "carl"), [34, 16, 17, 11, 11, 11]),
+        (("n" * 60,), [34, 66]),
+    ],
+)
+def test_a_coders_column_is_as_wide_as_the_name_needs(
+    coders: tuple[str, ...], expected: list[int]
+) -> None:
+    source = written(reliability=agree(coders=coders)).supplement_latex
+    (table,) = [each for each in source.split(r"\begin{longtable}") if "gave each code of" in each]
+    widths = re.findall(r"dimexpr 0\.(\d\d)\\linewidth", table)
+    assert [int(each) for each in widths] == expected and sum(expected) == 100
 
 
 def test_several_variables_share_the_tables_of_their_coders() -> None:
@@ -931,36 +954,10 @@ def test_the_references_are_those_of_the_methods_used(
 
 
 def test_every_sign_of_markup_is_printed_as_it_is_wherever_it_comes_from() -> None:
-    signs = [f"{start}{SPECIAL}" for start in ("[", "*", "")]
-    first, second, third = signs
-    lines = [f"name: {json.dumps(first)}", f"title: {json.dumps(second)}"]
-    lines += [f"version: {json.dumps(third)}", "variables:", "  - name: v"]
-    lines += [f"    label: {json.dumps(first)}", "    definition: Invented.", "    categories:"]
-    for code, label in ((first, second), (second, None), ("*starred", "[off-topic]")):
-        shown = "" if label is None else f", label: {json.dumps(label)}"
-        lines.append(f"      - {{code: {json.dumps(code)}, definition: Invented.{shown}}}")
-    codebook = parse_codebook("\n".join(lines))
-    values = list(codebook.variables[0].codes) * 10
-    matrix = {"model": values * 2, "[anna]": values, "*ben": values, SPECIAL.strip(): values}
-    codes = coded(codebook, v=matrix)
-    people = ["[anna]", "*ben", SPECIAL.strip()]
-    strata = {str(n): ("[early]", "*late")[n % 2] for n in range(1, 61)}
-    answers = [json.dumps({"v": code}) for code in values[:2]]
-    run = with_settings(
-        small(answers, codebook), model=SPECIAL, extra_body={SPECIAL: "*"}, effort=SPECIAL
-    )
-    made = written(
-        codebook,
-        units=second.replace("\n", " "),
-        run=with_answers(run, lambda *_: {"model": f"{SPECIAL}2"}),
-        reliability=codebook_reliability(codebook, codes, seed=1, resamples=20),
-        prevalence=codebook_prevalence(
-            codebook, codes, gold=people, gold_rule=first, strata=strata
-        ),
-    )
+    made = of_signs()
     for source in (made.text_markdown, made.supplement_markdown):
         words = " ".join(words_of_markdown(source))
-        for sign in signs:
+        for sign in SIGNS:
             assert " ".join(sign.split()) in words
     table = tables_of_markdown(made.supplement_markdown)["S4"]
     assert table.headings[1:] == [

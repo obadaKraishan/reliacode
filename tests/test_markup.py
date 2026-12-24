@@ -15,6 +15,7 @@ from reliacode._markup import (
     Code,
     Column,
     Given,
+    Hash,
     Heading,
     Line,
     Link,
@@ -24,6 +25,7 @@ from reliacode._markup import (
     Quoted,
     Table,
     Title,
+    hundredths_for,
     joined,
     latex,
     line,
@@ -136,10 +138,14 @@ def test_a_text_that_looks_like_a_list_does_not_start_one() -> None:
 
 
 def test_a_web_address_in_a_text_stays_whole() -> None:
-    """GitHub makes a bare address a link and would show the backslashes inside it."""
+    """GitHub makes a bare address a link and would show the backslashes inside it. In LaTeX, a
+    long one may break across lines, and nothing is added to it."""
     in_markdown, in_latex = paragraph(Given("see https://osf.io/a_b?c=1&d=~2#e, or a_b."))
     assert in_markdown == r"see <https://osf.io/a_b?c=1&d=~2#e>, or a\_b."
-    assert in_latex == r"see https://osf.io/a\_b?c=1\&d=\textasciitilde{}2\#e, or a\_b."
+    assert in_latex.startswith(r"see https://\allowbreak{}osf.\allowbreak{}io/\allowbreak{}a\_")
+    assert in_latex.replace(r"\allowbreak{}", "") == (
+        r"see https://osf.io/a\_b?c=1\&d=\textasciitilde{}2\#e, or a\_b."
+    )
     assert paragraph(Quoted("https://osf.io/ab"))[0] == '"<https://osf.io/ab>"'
 
 
@@ -241,12 +247,126 @@ def test_long_words_of_code_may_break_and_short_ones_may_not() -> None:
     assert rf"y-\allowbreak{{}}{word}" in latex([Paragraph((Code(f"y-{word}"),))])
 
 
+def test_a_short_hash_may_break_after_its_name_and_after_every_four_digits() -> None:
+    assert paragraph("The prompt (", Hash("sha256:0a56109f1da2"), ").") == (
+        "The prompt (sha256:0a56109f1da2).",
+        "The prompt (sha256:\\allowbreak{}0a56\\allowbreak{}109f\\allowbreak{}1da2).",
+    )
+
+
+def test_a_long_word_from_outside_may_break_after_its_signs_only() -> None:
+    host = "inference.example-university.example.org"
+    for piece in (Given(host), Quoted(host)):
+        assert (
+            r"inference.\allowbreak{}example-\allowbreak{}university.\allowbreak{}example."
+            r"\allowbreak{}org"
+        ) in paragraph("It went to ", piece)[1]
+    whole = [
+        "api.example.org",  # not too long for a sentence
+        "Donaudampfschifffahrtsgesellschaft",  # LaTeX can hyphenate it, with a hyphen
+        "aujourd'hui" * 3,
+        "\u0645\u0650\u0635\u0652\u0631" * 9,  # Arabic with its vowel signs
+        "\u0939\u093f\u0928\u094d\u0926\u0940" * 9,  # Hindi with its vowel signs
+    ]
+    for word in whole:
+        assert paragraph("It went to ", Given(word))[1] == f"It went to {word}"
+
+
+def test_a_word_from_outside_may_break_when_its_column_is_narrower() -> None:
+    names = ("anna", "coder_two", "<b>h</b>", "annotator")
+    columns = tuple(Column((Given(name), " (%)"), 0.11, right=True) for name in names)
+    wide = Column((Given("https://api.example.org/v1/chat/completions"),), 0.56)
+    _, in_latex = both(Table("Table S1", ("Title",), (wide, *columns), ()))
+    cells = in_latex.splitlines()[4].removesuffix(r" \tabularnewline").split(" & ")
+    assert cells == [
+        r"\raggedright{}https://\allowbreak{}api.\allowbreak{}example.\allowbreak{}org/"
+        r"\allowbreak{}v1/\allowbreak{}chat/\allowbreak{}completions",
+        r"\raggedleft{}anna (\%)",
+        r"\raggedleft{}coder\_\allowbreak{}two (\%)",
+        r"\raggedleft{}\textless{}\allowbreak{}b\textgreater{}\allowbreak{}h\textless{}/"
+        r"\allowbreak{}b\textgreater{} (\%)",
+        r"\raggedleft{}anno\-ta\-tor (\%)",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("cell", "expected"),
+    [
+        ((Given("annotator1"), " (%)"), r"anno\-ta\-tor1 (\%)"),
+        ((Given("annotator-1"),), r"anno\-ta\-tor-\allowbreak{}1"),
+        ((Given("ben.christopher"),), r"ben.\allowbreak{}chris\-to\-pher"),
+        ((Given("Anna MOHAMMED"),), r"Anna MO\-HAM\-MED"),
+        # Where a syllable is too wide, or none is found, a break comes in the middle.
+        ((Given("Schwartz"),), r"Schw\-artz"),
+        ((Given("A2SUAM1J3GNN3B"),), r"A2S\-UAM1\-J3G\-NN3B"),
+        (
+            (Given("\u041a\u043e\u043d\u0441\u0442\u0430\u043d\u0442\u0438\u043d"),),
+            "\u041a\u043e\u043d\u0441\u0442\\-\u0430\u043d\u0442\u0438\u043d",  # Konstantin
+        ),
+        # The quotation marks take room as well.
+        ((Quoted("Misinformation"),), r"``Mi\-sin\-for\-ma\-tion''"),
+        ((Quoted("noble"),), r"``no\-ble''"),
+        ((Quoted("noble act"),), "``noble act''"),
+        # What fits stays whole, and so do letters that join, signs, and the package's own words.
+        ((Given("noble"),), "noble"),
+        ((Given("\u0645\u062d\u0645\u062f" * 3),), "\u0645\u062d\u0645\u062f" * 3),
+        ((Given("!" * 9),), "!" * 9),
+        (("Without a model code",), "Without a model code"),
+        ((Quoted(""),), "``''"),
+    ],
+)
+def test_a_word_from_outside_that_is_wider_than_its_column_may_be_hyphenated(
+    cell: Line, expected: str
+) -> None:
+    columns = (Column(("Name",), 0.11), Column(("Rest",), 0.89))
+    _, in_latex = both(Table("Table S1", ("Title",), columns, ((cell, ("x",)),)))
+    row = in_latex.splitlines()[7]
+    assert row == rf"\raggedright{{}}{expected} & \raggedright{{}}x \tabularnewline"
+
+
+@pytest.mark.parametrize(
+    ("name", "points"),
+    [
+        *(("ben", 14), ("annotator1", 44), ("Christopher", 48), ("Alexandra", 42)),
+        *(("MOHAMMED", 60), ("Wilhelmina", 47), ("Krippendorff", 52)),
+    ],
+)
+def test_the_estimate_of_a_names_width_is_close(name: str, points: int) -> None:
+    """The names' widths in Latin Modern at 9 points, the size of the tables, in a line of 345."""
+    room = 3.45 * hundredths_for((Given(name),)) - 8
+    assert points <= room <= points + 9
+
+
+def test_a_column_needs_room_for_the_longest_part_that_cannot_break() -> None:
+    longest = hundredths_for((Given("christopher"),))
+    for name in ("anna christopher", "anna_christopher", "ben-christopher"):
+        assert hundredths_for((Given(name), " (%)")) == longest
+    assert hundredths_for(()) < hundredths_for(("the model",)) < longest
+
+
+def test_a_long_passage_of_code_has_spaces_that_can_stretch() -> None:
+    """A line of the typewriter font alone has no space that LaTeX can widen."""
+    fields = '{"chat_template_kwargs": {"enable_thinking": false}}'
+    in_markdown, in_latex = paragraph("with ", Code(fields), ".")
+    assert in_markdown == f"with `{fields}`."
+    assert in_latex.count(r"\texttt{") == 3 and r":} \texttt{\{" in in_latex
+    assert paragraph("with ", Code('{"type": "adaptive"}'))[1].count(r"\texttt{") == 1
+    # The lines of a cell need not fill its width.
+    assert both(table(((Code(fields),),)))[1].count(r"\texttt{") == 1
+
+
+def test_the_lines_of_a_list_end_where_their_words_do() -> None:
+    in_markdown, in_latex = both(Bullets((("One.",), ("Two.",))))
+    assert in_markdown == "- One.\n- Two.\n"
+    assert in_latex == ("\\begin{itemize}\\raggedright\n\\item One.\n\\item Two.\n\\end{itemize}\n")
+
+
 def test_a_listing_keeps_its_lines_and_spaces() -> None:
     text = "Rules:\n\n  - two  spaces\n\ttab\r\n```\nlast  "
     in_markdown, in_latex = both(Listing(text))
     assert in_markdown == "````text\nRules:\n\n  - two  spaces\n    tab\n```\nlast\n````\n"
     assert in_latex == (
-        "{\\ttfamily\\small\\raggedright\n"
+        "{\\ttfamily\\small\\raggedright\\frenchspacing\n"
         "Rules:\\par\n"
         "\\mbox{}\\par\n"
         "~~- two~ spaces\\par\n"
@@ -255,6 +375,14 @@ def test_a_listing_keeps_its_lines_and_spaces() -> None:
         "last\\par\n"
         "}\n"
     )
+
+
+def test_an_apostrophe_is_straight_in_code_and_a_quotation_mark_in_a_sentence() -> None:
+    words = "the writer's 'own' view''"
+    typed = "the writer's 'own' view''".replace("'", r"\textquotesingle{}")
+    for block in (Paragraph((Code(words),)), Listing(words), table(((Code(words),),))):
+        assert typed in both(block)[1].replace(r"} \texttt{", " ")
+    assert paragraph("In ", Given(words))[1] == "In the writer's 'own' view'{}'"
 
 
 def test_headings_titles_and_links() -> None:
@@ -286,7 +414,7 @@ def test_lines_are_put_together_from_pieces_and_lines() -> None:
 
 
 def test_pieces_of_different_kinds_are_not_equal() -> None:
-    assert len({Given("a"), Quoted("a"), Code("a"), Title("a"), Link("a")}) == 5
+    assert len({Given("a"), Quoted("a"), Code("a"), Hash("a"), Title("a"), Link("a")}) == 6
 
 
 # The readers themselves ------------------------------------------------------------------------

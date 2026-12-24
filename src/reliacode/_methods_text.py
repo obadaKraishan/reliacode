@@ -49,6 +49,7 @@ from reliacode._methods_facts import (
     money,
     served,
     short_hash,
+    starting,
     versions,
     weight,
     words,
@@ -146,8 +147,9 @@ def _run(records: Records, coding: Coding, tables: Tables) -> list[Line]:
     else:
         sentences.append((*_models(coding, tables), " coded ", *done, " for ", *what, when, "."))
         if coding.scripted:
-            some = f"{coding.scripted:,} of the {len(coding.answers):,} answers"
-            sentences.append((f"{some} are scripted answers from a test backend, not a model's.",))
+            some = f"{starting(coding.scripted)} of the {len(coding.answers):,} answers"
+            kind = "is a scripted answer" if coding.scripted == 1 else "are scripted answers"
+            sentences.append((f"{some} {kind} from a test backend, not a model's.",))
     if len({coding.codes[name] for name in coding.variables}) > 1:
         counts = {name: coding.codes[name] for name in coding.variables}
         start = ("The number of ", names.noun, " with a result differs by variable: ")
@@ -167,7 +169,7 @@ def _models(coding: Coding, tables: Tables) -> Line:
         ((asked, answers),) = coding.models.items()
         return ("The model ", *_named(asked, answers, tables))
     if len(coding.models) > MOST_VARIABLES:
-        return (f"{len(coding.models):,} models ({tables.every('settings')})",)
+        return (f"{starting(len(coding.models))} models ({tables.every('settings')})",)
     shown = []
     for asked, answers in coding.models.items():
         others = [name for name in served(answers) if name not in (model_name(asked), None)]
@@ -329,7 +331,7 @@ def _batches(coding: Coding) -> list[Line]:
         return []
     batched = sum(1 for answer in coding.answers if answer.batch_id is not None)
     every = len(coding.answers)
-    which = "The answers" if batched == every else f"{batched:,} of the {every:,} answers"
+    which = "The answers" if batched == every else f"{starting(batched)} of the {every:,} answers"
     count = many(coding.batch_ids, "batch", "batches")
     left = "requests that got no answer are not in the run given"
     return [(f"{which} came from {count} of {api}; {ended}, and {left}.",)]
@@ -339,7 +341,7 @@ def _unanswered(coding: Coding) -> list[Line]:
     if not coding.unanswered:
         return []
     every = sum(coding.unanswered.values())
-    start = f"{many(every, 'request', 'requests')} got no usable answer: "
+    start = f"{starting(every)} {'request' if every == 1 else 'requests'} got no usable answer: "
     asked = "The codes it asked for are" if every == 1 else "The codes they asked for are"
     return [(start, *failures(coding.unanswered), f". {asked} not counted here.")]
 

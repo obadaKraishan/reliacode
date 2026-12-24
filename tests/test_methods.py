@@ -169,7 +169,8 @@ def test_several_models_in_one_run() -> None:
         return text_of(run=changed)
 
     assert several(5).startswith("The models `m0` (407 answers), `m1` (406 answers), `m2` (406")
-    assert several(6).startswith("6 models (Tables S1 to S6) coded 2,000 comments")
+    assert several(6).startswith("Six models (Tables S1 to S6) coded 2,000 comments")
+    assert several(12).startswith("In all, 12 models (Tables S1 to S12) coded 2,000 comments")
 
 
 def test_the_variables_that_were_coded_and_the_codebook() -> None:
@@ -418,8 +419,26 @@ def test_answers_from_a_test_backend_among_others_are_counted(endpoint: str) -> 
         return {"parameters": each.parameters.model_copy(update=changed)}
 
     text = text_of(run=with_answers(study().run, fake))
-    assert "(UTC). 2 of the 2,031 answers are scripted answers from a test backend, not a" in text
+    assert "(UTC). Two of the 2,031 answers are scripted answers from a test backend, not a" in text
     assert "The server differed between requests (Tables S1 and S2)." in text
+
+
+@pytest.mark.parametrize(
+    ("count", "sentence"),
+    [
+        (1, "One of the 2,031 answers is a scripted answer from a test backend, not a model's."),
+        (9, "Nine of the 2,031 answers are scripted answers from a test backend, not a model's."),
+        (10, "In all, 10 of the 2,031 answers are scripted answers from a test backend, not a"),
+    ],
+)
+def test_the_count_of_scripted_answers_starts_no_sentence_with_a_figure(
+    count: int, sentence: str
+) -> None:
+    def fake(number: int, each: Response) -> dict[str, object]:
+        changed = {"endpoint": "fake"} if number < count else {}
+        return {"parameters": each.parameters.model_copy(update=changed)}
+
+    assert f"(UTC). {sentence}" in text_of(run=with_answers(study().run, fake))
 
 
 # Batches
@@ -441,7 +460,7 @@ def test_a_run_through_batches(tmp_path: Path) -> None:
         "its batch ended, and requests that got no answer are not in the run given. Each answer"
     ) in text
     some = with_answers(made.run, lambda number, _: {} if number else {"batch_id": None})
-    assert "4 of the 5 answers came from 2 batches of" in text_of(NEWS, run=some)
+    assert "Four of the 5 answers came from 2 batches of" in text_of(NEWS, run=some)
 
 
 def test_batch_requests_that_got_no_answer_are_counted_by_reason(tmp_path: Path) -> None:
@@ -455,12 +474,13 @@ def test_batch_requests_that_got_no_answer_are_counted_by_reason(tmp_path: Path)
     text = text_of(NEWS, units="articles", run=made)
     assert (
         "The requests went as 1 batch through the Message Batches API; an answer's day is the day "
-        "its batch ended. 3 requests got no usable answer: 2 expired and 1 failed with an error. "
+        "its batch ended. Three requests got no usable answer: 2 expired and 1 failed with an "
+        "error. "
         "The codes they asked for are not counted here. Each answer was checked"
     ) in text
     one = made.model_copy(update={"failed": made.failed[:1]})
     assert (
-        "1 request got no usable answer: 1 expired. The codes it asked for are not counted here."
+        "One request got no usable answer: 1 expired. The codes it asked for are not counted here."
     ) in text_of(NEWS, run=one)
     reasons = ("canceled", "missing", "unexpected_answer")
     others = [
@@ -468,8 +488,8 @@ def test_batch_requests_that_got_no_answer_are_counted_by_reason(tmp_path: Path)
         for failure, reason in zip(made.failed, reasons, strict=True)
     ]
     assert (
-        "3 requests got no usable answer: 1 was canceled, 1 got something other than a message and "
-        "1 was not in the results."
+        "Three requests got no usable answer: 1 was canceled, 1 got something other than a message "
+        "and 1 was not in the results."
     ) in text_of(NEWS, run=made.model_copy(update={"failed": tuple(others)}))
 
 
@@ -478,7 +498,7 @@ def test_a_run_whose_every_request_failed(tmp_path: Path) -> None:
     text = text_of(NEWS, run=made)
     assert text.startswith('The run holds no codes for the codebook "')
     assert (
-        "), so its model and settings are not known. 4 requests got no usable answer: 4 were "
+        "), so its model and settings are not known. Four requests got no usable answer: 4 were "
         "canceled. The codes they asked for are not counted here. The numbers of calls"
     ) in text
 
