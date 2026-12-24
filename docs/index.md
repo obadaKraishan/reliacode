@@ -23,6 +23,7 @@ Methods text <methods>
 :hidden:
 :caption: Reference
 
+Overview <reference/index>
 Codebooks <reference/codebooks>
 Coding texts <reference/coding>
 Backends <reference/backends>

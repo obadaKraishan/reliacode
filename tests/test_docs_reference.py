@@ -1,6 +1,6 @@
-"""The reference in docs/reference/ describes every parameter and field, and its examples run.
-Sphinx writes its entries from the docstrings, so these tests read the docstrings. They need no
-Sphinx."""
+"""The reference in docs/reference/ has every public name, describes every parameter and field, and
+its examples run. Sphinx writes its entries from the docstrings, so these tests read the docstrings.
+They need no Sphinx."""
 
 import dataclasses
 import doctest
@@ -11,12 +11,15 @@ import json
 import re
 import runpy
 import shutil
+import typing
+from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
 import pytest
 from pydantic import BaseModel
 
+import reliacode
 from helpers import FakeBatchAPI
 from quickstart_case import Done, answers, do_the_quickstart
 
@@ -26,12 +29,13 @@ TOPICS = {
     path.stem: path.read_text(encoding="utf-8")
     for path in sorted((DOCS / "reference").glob("*.md"))
 }
-#: Every name on the reference's pages, in their order, with the kind of its entry.
-NAMES = [
-    (name, kind)
-    for page in TOPICS.values()
-    for kind, name in re.findall(r"^\.\. auto(\w+):: reliacode\.([\w.]+)$", page, re.MULTILINE)
-]
+START = " ".join(TOPICS.pop("index").split())
+SIDEBAR = (DOCS / "index.md").read_text(encoding="utf-8")
+#: The names with an entry on each page, in their order.
+NAMES = {
+    topic: re.findall(r"^\.\. auto\w+:: reliacode\.([\w.]+)$", page, re.MULTILINE)
+    for topic, page in TOPICS.items()
+}
 
 
 def find(name: str) -> object:
@@ -40,7 +44,7 @@ def find(name: str) -> object:
     return getattr(importlib.import_module(module), last)
 
 
-THINGS = {name: find(name) for name, _ in NAMES}
+THINGS = {name: find(name) for names in NAMES.values() for name in names}
 CLASSES = {name: thing for name, thing in THINGS.items() if inspect.isclass(thing)}
 FUNCTIONS = {name: thing for name, thing in THINGS.items() if inspect.isfunction(thing)}
 #: The public methods and properties of the classes on the pages.
@@ -72,6 +76,49 @@ def fields(cls: type) -> list[str]:
 def parameters(thing: object) -> list[str]:
     names = inspect.signature(thing).parameters
     return [name for name in names if name not in ("self", "cls")]
+
+
+def test_the_pages_hold_every_public_name_once() -> None:
+    names = [name for names in NAMES.values() for name in names]
+    names += re.findall(r"\.\. autodata:: reliacode\.(\w+)", START)
+    assert sorted(name for name in names if "." not in name) == sorted(reliacode.__all__)
+    assert len(names) == len(set(names))
+
+
+def own_classes(hint: object) -> Iterator[type]:
+    """The classes of the package in a type, such as ``Prompt`` in ``dict[str, Prompt]``."""
+    if inspect.isclass(hint) and hint.__module__.startswith("reliacode."):
+        yield hint
+    for part in typing.get_args(hint):
+        yield from own_classes(part)
+
+
+def test_a_record_inside_another_has_an_entry_too() -> None:
+    """The Prompt in a CodingRun, for one. Its module's path says that it is no public name."""
+    inside = {
+        f"{cls.__module__}.{cls.__name__}"
+        for thing in (CLASSES | FUNCTIONS | MEMBERS).values()
+        for name, hint in typing.get_type_hints(thing).items()
+        for cls in own_classes(hint)
+        if not name.startswith("_") and cls.__name__ not in reliacode.__all__
+    }
+    assert inside == {f"reliacode.{name}" for name in THINGS if "." in name}
+
+
+def test_the_start_page_and_the_sidebar_lead_to_every_entry() -> None:
+    for topic, names in NAMES.items():
+        title = TOPICS[topic].partition("\n")[0].removeprefix("# ")
+        links = [
+            f"[`{name}{'()' if name in FUNCTIONS else ''}`](#reliacode.{name})"
+            for name in names
+            if "." not in name
+        ]
+        assert f"- [{title}]({topic}.md): {', '.join(links)} " in START
+    pages = re.findall(r"- \[([\w ]+)\]\((\w+)\.md\):", START)
+    assert re.findall(r"^(.+) <reference/(\w+)>$", SIDEBAR, re.MULTILINE) == [
+        ("Overview", "index"),
+        *pages,
+    ]
 
 
 @pytest.mark.parametrize("name", CLASSES)
@@ -119,7 +166,8 @@ def quickstart(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Done]:
 def test_the_example_of_a_function_prints_what_it_shows(
     name: str, quickstart: tuple[Path, Done], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The examples go on from the quickstart: they use its files and Python's names after it."""
+    """The examples go on from the quickstart. They get its files and the names that the start page
+    lists, and no others."""
     folder, done = quickstart
     shutil.copytree(folder, tmp_path, dirs_exist_ok=True)
     monkeypatch.chdir(tmp_path)
@@ -134,7 +182,8 @@ def test_the_example_of_a_function_prints_what_it_shows(
         httpx, "Client", lambda *, transport, timeout: client(transport=api.transport)
     )
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-for-the-docs")
-    names = dict(done.names)
+    listed = re.search(r"they use its files, and its ([^.]+)\.", START)
+    names = {each: done.names[each] for each in ["reliacode", *re.findall(r"`(\w+)`", listed[1])]}
     for each in (*GOES_ON_FROM.get(name, ()), name):
         text = inspect.getdoc(FUNCTIONS[each])
         example = doctest.DocTestParser().get_doctest(text, names, each, None, None)

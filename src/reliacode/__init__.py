@@ -52,6 +52,7 @@ from reliacode.reliability import (
 )
 
 try:
+    #: The version of reliacode that is installed, as text, such as ``"0.1.0"``.
     __version__ = version("reliacode")
 except PackageNotFoundError:  # pragma: no cover - only when running from an uninstalled tree
     __version__ = "0.0.0+unknown"
