@@ -30,4 +30,5 @@ Message Batches <reference/batches>
 Ledger <reference/ledger>
 Reliability <reference/reliability>
 Prevalence <reference/prevalence>
+Methods text <reference/methods>
 ```

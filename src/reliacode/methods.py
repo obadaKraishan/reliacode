@@ -48,12 +48,13 @@ class MethodsText(BaseModel):
     """What :func:`methods_text` wrote, in Markdown and in LaTeX. Both say the same words.
 
     Attributes:
-        text_markdown, text_latex: the methods text, up to three paragraphs. In LaTeX, it needs no
-            package.
-        supplement_markdown, supplement_latex: the supplement: the settings, the missing codes,
+        text_markdown: the methods text in Markdown, up to three paragraphs.
+        text_latex: the same text in LaTeX. It needs no package.
+        supplement_markdown: the supplement in Markdown. It holds the settings, the missing codes,
             the agreement, the prevalence and the calls in tables, then every note behind the
-            figures, the prompts and the references. In LaTeX, it needs the packages longtable
-            and booktabs, as its first line says.
+            figures, the prompts and the references.
+        supplement_latex: the same supplement in LaTeX. It needs the packages longtable and
+            booktabs, as its first line says.
         still_to_write: what a reader needs and no record holds, such as how the units were
             chosen. These points are for the author, so they are not in the text.
     """
@@ -73,6 +74,15 @@ class MethodsText(BaseModel):
 
         The end of a file's name picks its format: ``.md`` for Markdown, ``.tex`` for LaTeX. A
         file that exists is replaced, so make your own changes in a copy.
+
+        Args:
+            text: the file for the text, such as ``"methods.md"``.
+            supplement: the file for the supplement, such as ``"supplement.md"``. By default, the
+                supplement is not written.
+
+        Raises:
+            TypeError: a file's name is not text or a path.
+            ValueError: a file's name ends in something else, or both have the same name.
         """
         files = {"text": _checked_file(text, "text")}
         if supplement is not None:
@@ -115,6 +125,16 @@ def methods_text(
         ValueError: nothing was given to write from, a list of results is empty, or a record does
             not belong with the others: it was made with another codebook, or the ledger also holds
             the calls of another run.
+
+    Example:
+        >>> methods = reliacode.methods_text(
+        ...     codebook, units="comments", run=run, ledger=ledger.summary(), reliability=people
+        ... )
+        >>> print(methods.text_markdown[:38], "...")
+        The model `qwen3:4b` coded 12 comments ...
+        >>> methods.save("methods.tex", "supplement.tex")
+        >>> print(methods.still_to_write[-1])
+        Funding and competing interests.
     """
     from reliacode import __version__  # here, because the package imports this module
 
