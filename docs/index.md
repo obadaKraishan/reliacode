@@ -4,6 +4,7 @@
 :hidden:
 
 Home <self>
+Quickstart <quickstart>
 ```
 
 ```{toctree}
