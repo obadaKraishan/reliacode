@@ -275,6 +275,9 @@ _LATEX = str.maketrans(
         '"': r"\symbol{34}",
     }
 )
+#: In code, an apostrophe is straight, as it was typed. LaTeX would print a closing quotation mark,
+#: also in its typewriter font.
+_LATEX_CODE = _LATEX | {ord("'"): r"\textquotesingle{}"}
 _LATEX_SIGNS = str.maketrans({TIE: "~", MINUS: "$-$", LAMBDA: r"$\lambda$", DAGGER: r"$\dagger$"})
 #: Between two characters that LaTeX would join: "--" is a dash, and "''" and ",," are quotation
 #: marks.
@@ -294,33 +297,33 @@ _SIGN = f"[{re.escape(string.punctuation)}]"
 _PARTS = re.compile(rf"(?:(?!{_SIGN}).|(?<=\w)'(?=\w))+{_SIGN}*|{_SIGN}+")
 
 
-def _escaped_latex(text: str) -> str:
-    return _JOINED.sub("{}", one_line(text).translate(_LATEX))
+def _escaped_latex(text: str, *, code: bool = False) -> str:
+    return _JOINED.sub("{}", one_line(text).translate(_LATEX_CODE if code else _LATEX))
 
 
-def _latex_words(text: str, longest: int, *, cut: bool = False) -> list[str]:
+def _latex_words(text: str, longest: int, *, code: bool = False) -> list[str]:
     """The words of a text, each with the places where it may break."""
-    return [_latex_word(word, longest, cut=cut) for word in one_line(text).split(" ")]
+    return [_latex_word(word, longest, code=code) for word in one_line(text).split(" ")]
 
 
-def _latex_word(word: str, longest: int, *, cut: bool) -> str:
-    """One word, with the places where a long one may break: after its signs, and, for code, which
-    may be ``cut``, also inside a part that is long itself."""
+def _latex_word(word: str, longest: int, *, code: bool) -> str:
+    """One word, with the places where a long one may break: after its signs, and, in code, also
+    inside a part that is long itself."""
     if len(word) <= longest:
-        return _escaped_latex(word)
+        return _escaped_latex(word, code=code)
     parts: list[str] = []
     for part in _PARTS.findall(word):
-        if len(part) <= longest or not cut:
+        if len(part) <= longest or not code:
             parts.append(part)
         else:
             parts += [part[at : at + _PART] for at in range(0, len(part), _PART)]
-    return _BREAK.join(_escaped_latex(part) for part in parts)
+    return _BREAK.join(_escaped_latex(part, code=code) for part in parts)
 
 
 def _latex_code(text: str, room: int | None) -> str:
     """A name or a value as code, in a paragraph or, with the ``room`` on a line, in a cell."""
     longest = _LONG_IN_TEXT if room is None else min(_LONG_IN_TABLE, room)
-    words = _latex_words(text, longest, cut=True)
+    words = _latex_words(text, longest, code=True)
     if room is None and len(text) > longest:
         # The spaces of the typewriter font have a fixed width, so a line of code alone could not
         # fill the width of a paragraph. The spaces between passages of code can stretch.
@@ -407,11 +410,12 @@ def _latex_table(table: Table) -> str:
 
 
 def _latex_listing(text: str) -> str:
-    lines = [r"{\ttfamily\small\raggedright"]
+    # Without \frenchspacing, the space after a "." or a ":" is wider than the others.
+    lines = [r"{\ttfamily\small\raggedright\frenchspacing"]
     for each in _listed(text):
         words = each.lstrip(" ")
         indent = "~" * (len(each) - len(words))
-        shown = " ".join(_latex_word(word, _LONG_IN_TEXT, cut=True) for word in words.split(" "))
+        shown = " ".join(_latex_word(word, _LONG_IN_TEXT, code=True) for word in words.split(" "))
         # Of several spaces in a row, LaTeX would keep one.
         shown = re.sub(r" (?= )", "~", shown)
         lines.append((_guarded(indent + shown) or r"\mbox{}") + r"\par")

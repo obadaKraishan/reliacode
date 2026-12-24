@@ -214,7 +214,7 @@ In these messages, \texttt{\{text\}} stands for the text to code, \texttt{\{prob
 
 \subsubsection*{System message}
 
-{\ttfamily\small\raggedright
+{\ttfamily\small\raggedright\frenchspacing
 You are a careful coder in a quantitative content analysis. Code every variable below for the text you are given, following the codebook below exactly.\par
 \mbox{}\par
 Codebook: Incivility in reader comments (example), version 0.1\par
@@ -228,7 +228,7 @@ Definition: The most prominent form of uncivil language in the comment.\par
 Decision rules:\par
 - If the comment uses more than one form, code the one that takes up most of the comment.\par
 - If two forms are equally prominent, code the one that appears first.\par
-- Quoting someone else's uncivil words in order to criticize them is not incivility.\par
+- Quoting someone else\textquotesingle{}s uncivil words in order to criticize them is not incivility.\par
 \mbox{}\par
 Categories (choose exactly one):\par
 - none (None): The comment contains no uncivil language.\par
@@ -269,7 +269,7 @@ Write nothing else.\par
 
 \subsubsection*{User message}
 
-{\ttfamily\small\raggedright
+{\ttfamily\small\raggedright\frenchspacing
 Text to code:\par
 \mbox{}\par
 \{text\}\par
@@ -277,10 +277,10 @@ Text to code:\par
 
 \subsubsection*{Second ask, after an answer that could not be used}
 
-{\ttfamily\small\raggedright
+{\ttfamily\small\raggedright\frenchspacing
 That answer cannot be used as it is:\par
 \{problems\}\par
-Answer again with only a JSON object with one field for each variable (\{names\}), each holding one of that variable's codes. Write nothing else.\par
+Answer again with only a JSON object with one field for each variable (\{names\}), each holding one of that variable\textquotesingle{}s codes. Write nothing else.\par
 }
 
 \subsection*{References}

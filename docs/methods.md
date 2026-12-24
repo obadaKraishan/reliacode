@@ -227,6 +227,8 @@ says. This is a whole document around the two files:
 
 - The two font lines, `fontenc` and `lmodern`, give straight quotation marks in the notes and the
   prompts. In your own document, keep the fonts you have.
+- The straight apostrophes in the prompts need a LaTeX from 2020 or later. With an older one, add
+  `\usepackage{textcomp}`.
 - The supplement's tables are numbered S1, S2 and so on. They leave the numbers of your own tables
   as they are.
 - `longtable` works in one column only. In a paper with two columns, put `\onecolumn` before the

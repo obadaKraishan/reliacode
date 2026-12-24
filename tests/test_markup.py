@@ -312,7 +312,7 @@ def test_a_listing_keeps_its_lines_and_spaces() -> None:
     in_markdown, in_latex = both(Listing(text))
     assert in_markdown == "````text\nRules:\n\n  - two  spaces\n    tab\n```\nlast\n````\n"
     assert in_latex == (
-        "{\\ttfamily\\small\\raggedright\n"
+        "{\\ttfamily\\small\\raggedright\\frenchspacing\n"
         "Rules:\\par\n"
         "\\mbox{}\\par\n"
         "~~- two~ spaces\\par\n"
@@ -321,6 +321,14 @@ def test_a_listing_keeps_its_lines_and_spaces() -> None:
         "last\\par\n"
         "}\n"
     )
+
+
+def test_an_apostrophe_is_straight_in_code_and_a_quotation_mark_in_a_sentence() -> None:
+    words = "the writer's 'own' view''"
+    typed = "the writer's 'own' view''".replace("'", r"\textquotesingle{}")
+    for block in (Paragraph((Code(words),)), Listing(words), table(((Code(words),),))):
+        assert typed in both(block)[1].replace(r"} \texttt{", " ")
+    assert paragraph("In ", Given(words))[1] == "In the writer's 'own' view'{}'"
 
 
 def test_headings_titles_and_links() -> None:
