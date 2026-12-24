@@ -62,3 +62,17 @@ def test_a_link_to_a_page_has_the_pages_name(page: str) -> None:
     for text, link in LINK.findall(on_site(page)):
         if "://" not in link:
             assert ".md" not in text, (page, text, link)
+
+
+def test_the_sidebar_leads_to_every_page_and_to_files_that_exist() -> None:
+    there = re.findall(r"^[\w ]+ <(\S+)>$", PAGES["index"], re.MULTILINE)
+    pages = ["index" if link == "self" else link for link in there if "://" not in link]
+    assert sorted(pages) == sorted(PAGES)
+    for link in there:
+        if link.startswith(f"{MAIN}/blob/"):
+            assert (ROOT / link.removeprefix(f"{MAIN}/blob/main/")).is_file(), link
+
+
+def test_the_citation_names_this_version() -> None:
+    """When it fails after a release, the whole page needs a look: it says there is none yet."""
+    assert PAGES["citing"].count(CONF["release"]) == 2

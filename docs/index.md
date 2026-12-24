@@ -63,3 +63,14 @@ Reliability <reference/reliability>
 Prevalence <reference/prevalence>
 Methods text <reference/methods>
 ```
+
+```{toctree}
+:hidden:
+:caption: Project
+
+Citing reliacode <citing>
+Changelog <https://github.com/obadaKraishan/reliacode/blob/main/CHANGELOG.md>
+Contributing <https://github.com/obadaKraishan/reliacode/blob/main/CONTRIBUTING.md>
+Issues <https://github.com/obadaKraishan/reliacode/issues>
+License <https://github.com/obadaKraishan/reliacode/blob/main/LICENSE>
+```
