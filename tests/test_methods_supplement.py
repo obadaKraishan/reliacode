@@ -479,6 +479,28 @@ def test_the_shares_of_many_coders_take_several_tables() -> None:
     assert second.headings == ["Code", "g (%)", "the model (%)"]
 
 
+@pytest.mark.parametrize(
+    ("coders", "expected"),
+    [
+        (("anna", "ben"), [78, 11, 11]),
+        (("Alexandra", "Christopher"), [68, 15, 17]),
+        (("anna", "ben", "carl", "Christopher", "model"), [39, 11, 11, 11, 17, 11]),
+        # Six columns take as much of the line as the coders ever get.
+        (tuple(f"annotator{number}" for number in range(1, 7)), [34, *[11] * 6]),
+        # Where not all names fit, the widest columns give way.
+        (("Wilhelmina-Christine", "Christopher", "anna", "ben", "carl"), [34, 16, 17, 11, 11, 11]),
+        (("n" * 60,), [34, 66]),
+    ],
+)
+def test_a_coders_column_is_as_wide_as_the_name_needs(
+    coders: tuple[str, ...], expected: list[int]
+) -> None:
+    source = written(reliability=agree(coders=coders)).supplement_latex
+    (table,) = [each for each in source.split(r"\begin{longtable}") if "gave each code of" in each]
+    widths = re.findall(r"dimexpr 0\.(\d\d)\\linewidth", table)
+    assert [int(each) for each in widths] == expected and sum(expected) == 100
+
+
 def test_several_variables_share_the_tables_of_their_coders() -> None:
     same = {"anna": ["a", "b", "a", "b"], "ben": ["a", "b", "b", "b"]}
     codes = coded(TWO, v0=same, v1=same)

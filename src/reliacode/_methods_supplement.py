@@ -25,6 +25,7 @@ from reliacode._markup import (
     Quoted,
     Table,
     Title,
+    hundredths_for,
     joined,
     line,
 )
@@ -70,6 +71,9 @@ from reliacode.reliability import MODEL_CODER, Agreement, VariableReliability
 
 #: A row of a table: its cells.
 _Row = tuple[Line, ...]
+#: The least width of a coder's column, in hundredths of the line. All the coders of a table take
+#: no more of the line than MOST_CODERS columns of this width.
+_CODER = 11
 
 
 def supplement(records: Records, tables: Tables, *, prompts: bool = True) -> list[Block]:
@@ -390,7 +394,7 @@ def _shares(records: Records, tables: Tables, position: int, comparison: Compari
     for part, first in enumerate(range(0, len(coders), MOST_CODERS)):
         some = coders[first : first + MOST_CODERS]
         shown = [names.coders([coder], records.models) for coder in some]
-        columns = _by_code(results, [Column((*coder, " (%)"), 0.11, right=True) for coder in shown])
+        columns = _by_code(results, _coder_columns(shown))
         rows: list[_Row] = []
         for result in results:
             shares = result.alpha.coder_shares
@@ -404,6 +408,18 @@ def _shares(records: Records, tables: Tables, position: int, comparison: Compari
         number = tables.title(f"shares {position}", part)
         blocks.append(Table(number, title, columns, tuple(rows)))
     return blocks
+
+
+def _coder_columns(shown: Sequence[Line]) -> list[Column]:
+    """A column for each coder, wide enough for the longest part of the name that cannot break.
+    Where the columns would take too much of the line together, the widest give way."""
+    widths = [max(_CODER, hundredths_for(coder)) for coder in shown]
+    while sum(widths) > _CODER * MOST_CODERS:
+        widths[widths.index(max(widths))] -= 1
+    return [
+        Column((*coder, " (%)"), width / 100, right=True)
+        for coder, width in zip(shown, widths, strict=True)
+    ]
 
 
 #: A result for one variable, of either kind.

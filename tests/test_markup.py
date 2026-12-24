@@ -25,6 +25,7 @@ from reliacode._markup import (
     Quoted,
     Table,
     Title,
+    hundredths_for,
     joined,
     latex,
     line,
@@ -284,8 +285,56 @@ def test_a_word_from_outside_may_break_when_its_column_is_narrower() -> None:
         r"\raggedleft{}coder\_\allowbreak{}two (\%)",
         r"\raggedleft{}\textless{}\allowbreak{}b\textgreater{}\allowbreak{}h\textless{}/"
         r"\allowbreak{}b\textgreater{} (\%)",
-        r"\raggedleft{}annotator (\%)",
+        r"\raggedleft{}\hspace*{0pt}annotator (\%)",
     ]
+
+
+@pytest.mark.parametrize(
+    ("cell", "expected"),
+    [
+        ((Given("annotator1"), " (%)"), r"\hspace*{0pt}annotator1 (\%)"),
+        # It would not hyphenate a word with a hyphen right after it.
+        ((Given("annotator-1"),), r"\hspace*{0pt}annotator\nobreak{}-\allowbreak{}1"),
+        ((Given("annotator_1"),), r"\hspace*{0pt}annotator\_\allowbreak{}1"),
+        ((Given("ben.christopher"),), r"ben.\hspace{0pt}christopher"),
+        ((Quoted("Misinformation"),), r"\hspace*{0pt}``Misinformation''"),
+        # The quotation marks take room too, and a longer label has only one of them there.
+        ((Quoted("noble"),), r"\hspace*{0pt}``noble''"),
+        ((Quoted("noble act"),), "``noble act''"),
+        ((Given("noble"),), "noble"),
+        # It can hyphenate a word that follows a space, and none of the package's own needs it.
+        ((Given("Anna Christopher"),), "Anna Christopher"),
+        (("Without a model code",), "Without a model code"),
+        ((Quoted(""),), "``''"),
+    ],
+)
+def test_latex_can_hyphenate_a_word_that_is_wider_than_its_column(
+    cell: Line, expected: str
+) -> None:
+    columns = (Column(("Name",), 0.11), Column(("Rest",), 0.89))
+    _, in_latex = both(Table("Table S1", ("Title",), columns, ((cell, ("x",)),)))
+    row = in_latex.splitlines()[7]
+    assert row == rf"\raggedright{{}}{expected} & \raggedright{{}}x \tabularnewline"
+
+
+@pytest.mark.parametrize(
+    ("name", "points"),
+    [
+        *(("ben", 14), ("annotator1", 44), ("Christopher", 48), ("Alexandra", 42)),
+        *(("MOHAMMED", 60), ("Wilhelmina", 47), ("Krippendorff", 52)),
+    ],
+)
+def test_the_estimate_of_a_names_width_is_close(name: str, points: int) -> None:
+    """The names' widths in Latin Modern at 9 points, the size of the tables, in a line of 345."""
+    room = 3.45 * hundredths_for((Given(name),)) - 8
+    assert points <= room <= points + 9
+
+
+def test_a_column_needs_room_for_the_longest_part_that_cannot_break() -> None:
+    longest = hundredths_for((Given("christopher"),))
+    for name in ("anna christopher", "anna_christopher", "ben-christopher"):
+        assert hundredths_for((Given(name), " (%)")) == longest
+    assert hundredths_for(()) < hundredths_for(("the model",)) < longest
 
 
 def test_a_long_passage_of_code_has_spaces_that_can_stretch() -> None:
