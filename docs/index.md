@@ -24,4 +24,5 @@ Methods text <methods>
 :caption: Reference
 
 Codebooks <reference/codebooks>
+Coding texts <reference/coding>
 ```

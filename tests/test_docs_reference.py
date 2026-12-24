@@ -87,23 +87,20 @@ def test_every_parameter_of_a_function_is_described(name: str) -> None:
     assert described(function, "Args") == parameters(function)
 
 
-@pytest.mark.parametrize("name", CLASSES)
-def test_a_class_shows_its_signature_or_its_fields(name: str) -> None:
+@pytest.mark.parametrize("name", THINGS)
+def test_a_signature_is_shown_where_it_adds_something(name: str) -> None:
     """A backend and a ledger are made with settings: their signature stands on the page, and
     each setting is described. The signature of a record or an error would repeat its fields."""
-    cls = CLASSES[name]
-    signature, _ = CONF["_signature"](None, "class", name, cls, None, "(a, b)", None)
-    if signature:
-        assert not fields(cls)
-        assert described(cls, "Args") == parameters(cls)
-    else:
-        assert not described(cls, "Args")
-
-
-@pytest.mark.parametrize("name", THINGS)
-def test_a_signature_writes_a_function_by_its_name(name: str) -> None:
-    written = str(inspect.signature(THINGS[name]))
-    signature, _ = CONF["_signature"](None, "function", name, THINGS[name], None, written, None)
+    thing = THINGS[name]
+    kind = "class" if name in CLASSES else "function"
+    written = str(inspect.signature(thing))
+    signature, _ = CONF["_signature"](None, kind, name, thing, None, written, None)
+    if not signature:
+        assert not described(thing, "Args")
+        return
+    assert not fields(thing) if name in CLASSES else True
+    assert described(thing, "Args") == parameters(thing)
+    # A default that is a function stands there by its name, not as <function now at 0x1055>.
     assert not re.search(r"<(?!string>)", signature)
 
 

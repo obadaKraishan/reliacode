@@ -45,8 +45,9 @@ napoleon_use_ivar = True
 python_use_unqualified_type_names = True
 python_maximum_signature_line_length = 60
 toc_object_entries_show_parents = "hide"
-#: A name of reliacode that leads nowhere stops the build. Names of other packages stay as text.
-nitpick_ignore_regex = [("py:.*", r"(collections|datetime|httpx|os|pathlib|pydantic)\..+")]
+#: The types of these packages stand on the pages by their short names, such as datetime, without a
+#: link. Any other name that leads nowhere stops the build.
+OTHER_PACKAGES = re.compile(r"(collections|datetime|httpx|os|pathlib|pydantic)\..+")
 
 html_theme = "furo"
 html_title = "reliacode"
@@ -93,6 +94,10 @@ def _signature(app, what, name, thing, options, signature, returns):
     return signature and (re.sub(r"<(?:built-in )?function (\w+)[^>]*>", r"\1", signature), returns)
 
 
+def _type_of_another_package(app, env, node, short_name):
+    return short_name if OTHER_PACKAGES.match(node["reftarget"]) else None
+
+
 def _formula(translator, node):
     """Write a formula into the page as MathML, which a browser shows without a script."""
     from docutils import nodes
@@ -113,6 +118,7 @@ def setup(app):
     app.add_html_math_renderer("mathml", (_formula, None), (_formula, None))
     app.connect("source-read", _read)
     app.connect("autodoc-process-signature", _signature)
+    app.connect("missing-reference", _type_of_another_package)
     # Sphinx heads a record's fields with "Variables", which are something else in a codebook.
     for field in PyObject.doc_field_types:
         if field.name == "variable":
