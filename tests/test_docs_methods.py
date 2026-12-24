@@ -200,3 +200,5 @@ def test_the_latex_document_loads_what_the_supplement_needs() -> None:
     assert needs == ["longtable", "booktabs"]
     assert all(rf"\usepackage{{{name}}}" in document for name in needs)
     assert re.findall(r"\\input\{(\w+)\}", document) == ["methods", "supplement"]
+    # Without it, a sentence with an interval, which never breaks, can run into the margin.
+    assert r"\setlength{\emergencystretch}{3em}" in document

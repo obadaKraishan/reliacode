@@ -213,6 +213,7 @@ says. This is a whole document around the two files:
 \usepackage{lmodern}
 \usepackage{longtable}
 \usepackage{booktabs}
+\setlength{\emergencystretch}{3em}
 
 \begin{document}
 
@@ -229,6 +230,9 @@ says. This is a whole document around the two files:
   prompts. In your own document, keep the fonts you have.
 - The straight apostrophes in the prompts need a LaTeX from 2020 or later. With an older one, add
   `\usepackage{textcomp}`.
+- `\emergencystretch` lets the spaces of a line widen further. Without it, a line with an interval
+  such as [0.90, 0.98], which never breaks, can run into the margin. Set it in your own document
+  too.
 - The supplement's tables are numbered S1, S2 and so on. They leave the numbers of your own tables
   as they are.
 - `longtable` works in one column only. In a paper with two columns, put `\onecolumn` before the
