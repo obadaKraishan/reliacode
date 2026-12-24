@@ -1,0 +1,4 @@
+/* Room for tall brackets, whose tops the theme would cut off. */
+div.math {
+  padding: 0.5rem 0;
+}

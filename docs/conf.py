@@ -33,7 +33,11 @@ html_theme = "furo"
 html_title = "reliacode"
 html_baseurl = "https://obadakraishan.github.io/reliacode/"
 html_theme_options = {"top_of_page_buttons": []}
+html_static_path = ["_static"]
+html_css_files = ["site.css"]
 html_copy_source = False
+#: Sphinx's own way loads a script from another host (see _formula below).
+html_math_renderer = "mathml"
 #: A copy button for code, and none for what it prints.
 copybutton_selector = "div:not(.highlight-text) > div.highlight pre"
 
@@ -58,8 +62,21 @@ def _read(app, page, source):
     source[0] = links_to_github(page, source[0])
 
 
+def _formula(translator, node):
+    """Write a formula into the page as MathML, which a browser shows without a script."""
+    from docutils import nodes
+    from docutils.utils.math.latex2mathml import tex2mathml
+
+    block = isinstance(node, nodes.math_block)
+    # Without an empty superscript, the h of "\\bar y_h" would stand below the y.
+    formula = tex2mathml(re.sub(r"(\\bar \w)_", r"\1^{}_", node.astext()), as_block=block)
+    translator.body.append(f'<div class="math">{formula}</div>' if block else formula)
+    raise nodes.SkipNode
+
+
 def setup(app):
     from pygments.lexers.special import TextLexer
 
     app.add_lexer("csv", TextLexer)
+    app.add_html_math_renderer("mathml", (_formula, None), (_formula, None))
     app.connect("source-read", _read)
