@@ -193,6 +193,10 @@ def code_in_batches(
     added again, and only the requests never sent are sent. Nothing is ever sent twice by
     itself.
 
+    If the connection is lost while a batch is being sent, reliacode cannot tell whether the
+    batch was created, so it stops and sends nothing more until you say which it was, with
+    ``adopt_batch`` or ``resubmit_unconfirmed``. Guessing could pay for the requests twice.
+
     Args:
         codebook: the codebook to code with, from :func:`reliacode.load_codebook`.
         texts: the texts to code, as a list or a mapping from ids to texts.
@@ -212,14 +216,10 @@ def code_in_batches(
         resubmit_failed: send again the requests that expired, failed or were canceled in an
             earlier call. By default they are only listed in the result's ``failed``.
         adopt_batch: the id of a batch that was being sent when the connection was lost (see
-            below), found in the Claude Console, so that its results are used.
+            above), found in the Claude Console, so that its results are used.
         resubmit_unconfirmed: after such a loss, send the requests again, once you have checked
             that no batch was created.
         report: where the estimate and the progress lines go: ``print`` by default.
-
-    If the connection is lost while a batch is being sent, reliacode cannot tell whether the
-    batch was created, so it stops and sends nothing more until you say which it was, with
-    ``adopt_batch`` or ``resubmit_unconfirmed``. Guessing could pay for the requests twice.
 
     Raises:
         BackendError: the API could not be reached or refused a request, a batch's results are

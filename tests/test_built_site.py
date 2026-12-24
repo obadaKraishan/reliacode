@@ -115,6 +115,9 @@ def test_each_field_and_parameter_stands_there_once_with_its_type(
     row = r"<p><strong>(\w+)</strong> \(((?:(?!</p>).)+?)\) \u2013 ((?:(?!</p>).)+)</p>"
     shown = re.findall(row, entry(pages, name), re.DOTALL)
     assert [each for each, _, _ in shown] == expected
+    headings = re.findall(r'<dt class="field-\w+">(.*?)</dt>', entry(pages, name))
+    assert headings or not expected
+    assert len(headings) == len({*headings}), headings
     for each, kind, text in shown:
         assert re.fullmatch(r"[\w\[\], .|'-]+", words(kind)), (each, words(kind))
         assert len(words(text)) > 5, (each, words(text))
