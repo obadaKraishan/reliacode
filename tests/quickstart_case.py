@@ -56,7 +56,7 @@ def do_the_quickstart(folder: Path, patch: pytest.MonkeyPatch) -> Done:
         usage = {"prompt_tokens": sum(len(m["content"]) for m in messages) // 4}
         usage["completion_tokens"] = 9
         text = json.dumps({"code": model[comment]})
-        return httpx.Response(200, json=completion(text, model="qwen3:4b", usage=usage))
+        return httpx.Response(200, json=completion(text, model="granite4:3b", usage=usage))
 
     client = httpx.Client
     patch.setattr(

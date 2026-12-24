@@ -130,8 +130,8 @@ def methods_text(
         >>> methods = reliacode.methods_text(
         ...     codebook, units="comments", run=run, ledger=ledger.summary(), reliability=people
         ... )
-        >>> print(methods.text_markdown[:38], "...")
-        The model `qwen3:4b` coded 12 comments ...
+        >>> print(methods.text_markdown[:41], "...")
+        The model `granite4:3b` coded 12 comments ...
         >>> methods.save("methods.tex", "supplement.tex")
         >>> print(methods.still_to_write[-1])
         Funding and competing interests.

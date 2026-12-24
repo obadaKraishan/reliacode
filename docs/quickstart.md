@@ -27,10 +27,10 @@ that starts with `source`. If your computer has no git, install the zip file ins
 `pip install https://github.com/obadaKraishan/reliacode/archive/refs/heads/main.zip`.
 
 Start Ollama (open its app, or run `ollama serve` in a second terminal) and download a model of
-about 2.5 GB:
+about 2 GB:
 
 ```bash
-ollama pull qwen3:4b
+ollama pull granite4:3b
 ```
 
 ## 2. Write the codebook
@@ -100,7 +100,7 @@ with open("comments.csv", encoding="utf-8", newline="") as file:
     comments = {row["id"]: row["text"] for row in csv.DictReader(file)}
 
 backend = reliacode.OpenAICompatibleBackend(
-    "http://localhost:11434/v1", "qwen3:4b", seed=1, timeout=300
+    "http://localhost:11434/v1", "granite4:3b", seed=1, timeout=300
 )
 ledger = reliacode.Ledger("ledger.jsonl")
 run = reliacode.code(codebook, comments, backend=backend, ledger=ledger)
@@ -226,7 +226,7 @@ methods.save("methods.md", "supplement.md")
 print(methods.text_markdown)
 ```
 
-> The model `qwen3:4b` coded 12 comments for the one variable of the codebook "Reader comments on
+> The model `granite4:3b` coded 12 comments for the one variable of the codebook "Reader comments on
 > car-free Saturdays" (version 1.0, sha256:2515b4cd4dae) on 24 December 2026 (UTC). Each request
 > held one of the comments, asked for one variable and went to a local server, with temperature 0,
 > seed 1 and a JSON Schema for the answer (prompt sha256:6da8b120fca2). Each answer was checked

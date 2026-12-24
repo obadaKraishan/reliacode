@@ -464,7 +464,7 @@ class OpenAICompatibleBackend:
     Args:
         base_url: the server's address, up to and including the version part, such as
             ``"http://localhost:11434/v1"`` for a local Ollama server.
-        model: the model's name, as the server knows it, such as ``"qwen3:4b"``.
+        model: the model's name, as the server knows it, such as ``"granite4:3b"``.
         api_key_env: the *name* of the environment variable that holds the API key, such as
             ``"OPENROUTER_API_KEY"``, or ``None`` for a local server that needs no key. The key
             is read from that variable each time a request is sent, goes only into the request's
@@ -1029,7 +1029,7 @@ def _scrub(text: str, key: str | None) -> str:
 
 def _check_model(model: object) -> str:
     if not isinstance(model, str) or not model.strip():
-        raise TypeError('model should be the name of a model on the server, such as "qwen3:4b".')
+        raise TypeError('model should be the name of a model on the server, such as "granite4:3b".')
     return model.strip()
 
 

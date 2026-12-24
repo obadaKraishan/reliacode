@@ -57,7 +57,7 @@ the codebook's codes, and records how each code was obtained. With a local
 [Ollama](https://ollama.com) server, no text leaves your computer:
 
 ```python
-backend = reliacode.OpenAICompatibleBackend("http://localhost:11434/v1", "qwen3:4b")
+backend = reliacode.OpenAICompatibleBackend("http://localhost:11434/v1", "granite4:3b")
 run = reliacode.code(codebook, ["The library stays open late in exam week."], backend=backend)
 run.table()  # one row per text, with one code per variable
 ```

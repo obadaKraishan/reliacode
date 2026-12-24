@@ -1172,7 +1172,7 @@ def summarize(entries: Iterable[LedgerEntry], prices: PriceTable | None = None) 
 
         >>> free = reliacode.ModelPrice(input_per_million=0, output_per_million=0)
         >>> prices = reliacode.PriceTable(
-        ...     currency="USD", read_on="2026-12-24", prices={"qwen3:4b": free}
+        ...     currency="USD", read_on="2026-12-24", prices={"granite4:3b": free}
         ... )
         >>> total = reliacode.summarize(reliacode.read_ledger("ledger.jsonl"), prices).total
         >>> total.calls, total.input_tokens, total.output_tokens, total.cost

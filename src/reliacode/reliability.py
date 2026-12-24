@@ -147,7 +147,7 @@ def read_codes(
             NaN), never a category.
         run: a :class:`~reliacode.CodingRun` from :func:`reliacode.code`, whose model becomes
             the coder ``"model"``, or a mapping from coder names to runs, such as
-            ``{"qwen3": run_a, "gemma3": run_b}``, to compare models. A code that could not be
+            ``{"granite4": run_a, "gemma3": run_b}``, to compare models. A code that could not be
             obtained is a missing value. A run's unit ids are the ids its texts had: positions
             0, 1, 2 for a list of texts, or the keys of a mapping.
 

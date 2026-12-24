@@ -15,14 +15,14 @@ example below uses one. [Privacy](privacy.md) has what to check first.
 
 ## A local server (Ollama)
 
-Install [Ollama](https://ollama.com), download a model (`ollama pull qwen3:4b`), and make sure
+Install [Ollama](https://ollama.com), download a model (`ollama pull granite4:3b`), and make sure
 the server is running (open the Ollama app, or run `ollama serve`). Then:
 
 ```python
 import reliacode
 
 codebook = reliacode.load_codebook("examples/codebooks/incivility.yaml")
-backend = reliacode.OpenAICompatibleBackend("http://localhost:11434/v1", "qwen3:4b", seed=1)
+backend = reliacode.OpenAICompatibleBackend("http://localhost:11434/v1", "granite4:3b", seed=1)
 
 texts = {
     "c1": "Thanks for the clear summary of the budget vote.",

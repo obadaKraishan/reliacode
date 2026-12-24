@@ -299,6 +299,8 @@ All notable changes to this project are recorded here. The format follows
 - The README's AI-use disclosure now describes the actual workflow: the author directs the work
   and reviews changes, and changes are not each reviewed before they are committed.
 - The package description now matches the repository description.
+- The README, the guides, the docstrings and one error message now name `granite4:3b` as the example
+  of a model on your own computer.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,
