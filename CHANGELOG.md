@@ -302,6 +302,10 @@ All notable changes to this project are recorded here. The format follows
     where their answers are, and that the same call goes on.
   - `code()` and `code_in_batches()` refuse each other's state files, which hold different things.
   - The guide on backends has a section on long runs, with what to know before one starts.
+- The privacy guide says when texts must stay on your own computer, for example interviews and other
+  data that people gave in confidence. It also says what that takes: a model that you have downloaded,
+  an address of your own computer, a look at your proxy and at what a server leaves on the disk, and
+  a try without a network.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

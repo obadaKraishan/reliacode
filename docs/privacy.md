@@ -1,13 +1,15 @@
 # Privacy: what leaves your computer, and what the files keep
 
 Texts for a content analysis are often about people, and some were given in confidence. This page
-says where they go when a model codes them, and what reliacode's files keep of them.
+says where they go when a model codes them, when they must stay on your own computer, and what
+reliacode's files keep of them.
 
 ## Where the texts go
 
 Each request to a model holds one of your texts, the words of the codebook and the settings, but not
-the id of the text. It goes to the address of your backend. reliacode contacts no other address, and
-reports its use to nobody. So it matters where the model runs:
+the id of the text. It goes to the address of your backend, through a proxy if your computer uses
+one. reliacode contacts no other address, and reports its use to nobody. So it matters where the
+model runs:
 
 - **On your own computer**, for example with Ollama: the texts stay there.
 - **On a server of your university or group**, for example with vLLM: the texts go to that server.
@@ -17,7 +19,41 @@ reports its use to nobody. So it matters where the model runs:
 
 One case is easy to miss. Ollama also offers models that run on its own servers, with names such as
 `gpt-oss:120b-cloud`. You call them at the same local address, but the texts leave your computer.
-[Ollama's FAQ](https://docs.ollama.com/faq) says how to turn these models off.
+
+## When the texts must stay on your own computer
+
+Some texts may not go to a hosted service at all, however good its terms are. That is so when:
+
+- **You promised it.** Interviews, diaries, private messages and open answers in a survey are the
+  usual cases. If the consent form says that only the research team will see them, no service may.
+- **Somebody else decided it.** An ethics board, a data management plan, or the archive or company
+  that gave you the texts can forbid it. So can the law, for example for data on health.
+- **It could hurt somebody if the texts got out.** It is often not enough to take out the names,
+  because what people tell can give them away.
+
+If you are not sure, ask your ethics board before the first request. A text that was sent cannot be
+called back.
+
+## How to keep them there
+
+- **Use a model that you have downloaded,** and turn off the models on Ollama's own servers. For
+  that, start Ollama with `OLLAMA_NO_CLOUD=1`. [Ollama's FAQ](https://docs.ollama.com/faq) has
+  another way.
+- **Give the backend an address of this computer.** It begins with `http://localhost` or
+  `http://127.0.0.1`.
+- **Look out for a proxy.** Some computers send every request through one, for example because a
+  university has set it up. reliacode then does the same, even with a request to `localhost`, so
+  the proxy would get your texts. Set `NO_PROXY=localhost,127.0.0.1` in the terminal before you
+  start Python. Requests to your own computer then go there directly.
+- **Know what stays on the disk.** [What the files keep](#what-the-files-keep) is about reliacode's
+  own files. A server can keep something too. For models that run with Apple's MLX, Ollama saves the
+  state of a conversation until 24 hours after its last use. `OLLAMA_KV_CACHE_DISK_SIZE=0` turns
+  that off.
+- **Try it without a network.** Turn off the Wi-Fi and code a few invented texts. If that works, no
+  step needs the internet.
+
+The case study on [personal attacks and aggression](case-studies/personal-attacks.md) shows a whole
+study done this way.
 
 ## Before you use a hosted service
 
