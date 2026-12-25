@@ -300,6 +300,7 @@ All notable changes to this project are recorded here. The format follows
     file.
   - With a state file, a `BackendError` or a `BudgetError` also says how many texts are finished,
     where their answers are, and that the same call goes on.
+  - `code()` and `code_in_batches()` refuse each other's state files, which hold different things.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

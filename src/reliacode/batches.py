@@ -26,7 +26,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from reliacode._state import state_path
+from reliacode._state import beginning_of, state_path
 from reliacode.anthropic_backend import _BATCH_ID, AnthropicBackend, _results_gone
 from reliacode.backends import BackendError, utc_now
 from reliacode.codebook import Codebook
@@ -310,6 +310,7 @@ class _State:
             opened = cls(path, fingerprint, {})
             opened.save()
             return opened
+        beginning_of(path, "code_in_batches()")  # refuses a state file of code()
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError):

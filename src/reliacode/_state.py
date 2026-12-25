@@ -63,8 +63,8 @@ _SETTINGS = (
     "effort",
     "cache",
 )
-#: What the first bytes of code()'s state file hold.
-_MARK = b'"reliacode_coding_state"'
+#: What the first bytes of a state file hold, for each function that writes one.
+_MARKS = {"code()": b'"reliacode_coding_state"', "code_in_batches()": b'"reliacode_batch_state"'}
 #: The longest value, in characters, that a message on another run quotes.
 _QUOTED = 200
 #: How many lines a message on unusable lines names before it only counts the rest.
@@ -85,6 +85,23 @@ def state_path(state: object, example: str) -> Path:
             f"The folder for the state file does not exist: {path.parent}. Create it first."
         )
     return path
+
+
+def beginning_of(path: Path, function: str) -> bytes:
+    """The first bytes of a file, which say what it is, or none when there is no file yet. The state
+    files of code() and code_in_batches() hold different things, so ``function``, one of the two,
+    refuses a file of the other."""
+    if not path.exists():
+        return b""
+    with path.open("rb") as file:
+        beginning = file.read(200)
+    for owner, mark in _MARKS.items():
+        if owner != function and mark in beginning:
+            raise ValueError(
+                f"The file {path} is a state file of {owner}, and {function} cannot go on with "
+                "it. Give this run a file of its own."
+            )
+    return beginning
 
 
 # What the lines hold ------------------------------------------------------------------------------
@@ -344,12 +361,12 @@ class StateFile:
         if plan.ledger is not None and _same_file(path, plan.ledger.path):
             raise ValueError(f"state and ledger name the same file, {path}. Give each its own.")
         first = _first_line(plan, codebook, backend, started)
-        beginning = _beginning(path)
+        beginning = beginning_of(path, "code()")
         if not beginning:
             line = _as_line(first)
             _write_whole(path, line)
             return cls(path, first, plan, len(line))
-        if _MARK not in beginning:
+        if _MARKS["code()"] not in beginning:
             raise _not_a_state_file(path)
         held = path.read_bytes()
         try:
@@ -549,14 +566,6 @@ def _results_again(
 def _task_name(line: _FinishedLine) -> str:
     text = f'the text "{line.unit}"' if isinstance(line.unit, str) else f"text {line.unit}"
     return f'{text}, variable "{next(iter(line.codes))}"' if len(line.codes) == 1 else text
-
-
-def _beginning(path: Path) -> bytes:
-    """The first bytes of a file, which say what it is. A missing file has none, as a new one."""
-    if not path.exists():
-        return b""
-    with path.open("rb") as file:
-        return file.read(200)
 
 
 def _same_file(one: Path, other: Path) -> bool:

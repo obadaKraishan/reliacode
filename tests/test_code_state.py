@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 import reliacode
-from helpers import FIXTURES, NOON, completion, yaml_text
+from helpers import FIXTURES, NOON, FakeBatchAPI, completion, yaml_text
 from reliacode import (
     AnthropicBackend,
     BackendError,
@@ -27,6 +27,7 @@ from reliacode import (
     OpenAICompatibleBackend,
     Rule,
     code,
+    code_in_batches,
     parse_codebook,
 )
 
@@ -590,6 +591,38 @@ def test_a_file_that_is_not_a_state_file_is_refused(state: Path, held: bytes) ->
         "The file run-state.jsonl is not a state file that this version of code() can read. It was "
         "left as it is. Give the run another file name, or check the path."
     )
+
+
+def test_the_two_kinds_of_state_file_refuse_each_other(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a-made-up-key")
+    api = FakeBatchAPI(lambda custom_id, params: '{"code": "support"}', polls=0)
+    backend = AnthropicBackend("claude-haiku-5-5", transport=api.transport)
+    texts = ["The lane is a gift to this street."]
+
+    def batches() -> None:
+        code_in_batches(
+            CODEBOOK, texts, backend=backend, variables="stance", state=state, report=lambda _: None
+        )
+
+    batches()
+    assert refused(state) == (
+        "The file run-state.jsonl is a state file of code_in_batches(), and code() cannot go on "
+        "with it. Give this run a file of its own."
+    )
+    state.unlink()
+    for at in (1, 2, 5):  # a file with no finished text, with one, and with more
+        with pytest.raises(Stop):
+            coded(stopping(at), state=state)
+        held, asked = state.read_bytes(), len(api.requests)
+        with pytest.raises(ValueError) as caught:
+            batches()
+        assert str(caught.value).replace(str(state), state.name) == (
+            "The file run-state.jsonl is a state file of code(), and code_in_batches() cannot go "
+            "on with it. Give this run a file of its own."
+        )
+        assert (state.read_bytes(), len(api.requests)) == (held, asked)
 
 
 def test_an_empty_file_is_a_new_one(state: Path) -> None:
