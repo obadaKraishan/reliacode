@@ -130,7 +130,9 @@ c12 unclear
 Nothing leaves your computer. On a fast Mac, all twelve answers took about ten seconds, mostly to
 load the model. An older computer needs longer. The run keeps how each code was obtained. The
 ledger, in the file `ledger.jsonl`, keeps a line for every call, without the comment and without the
-answer. If you run these lines again, the model is asked again and the ledger grows.
+answer. If you run these lines again, the model is asked again and the ledger grows. A run that takes
+hours should have [a state file](backends.md#long-runs-going-on-after-a-stop) too, so that the same
+lines go on after a stop.
 
 ## 4. Compare the model with two people
 

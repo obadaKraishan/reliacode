@@ -40,6 +40,9 @@ it to no file.
 - **The ledger** has a hash and the length of each text. It has no text, no id of a text and no
   answer. Someone who guesses a short text can check the guess against its hash (see
   [what the file never holds](ledger.md#what-the-file-never-holds)).
+- **The state file of a long run**, if you ask `code()` for one, has the ids of your texts, the codes
+  and the model's answers. It does not have the texts, but an answer can quote one, so
+  [keep it where you keep the run](backends.md#long-runs-going-on-after-a-stop).
 - **The state file of a run in batches** has the ids of the batches and of their requests. It has no
   text, no id of a text and no answer.
 - **The methods text and its supplement** have no text, no id of a text and no answer. They print
