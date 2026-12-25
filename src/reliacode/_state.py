@@ -62,6 +62,10 @@ _SETTINGS = (
     "effort",
     "cache",
 )
+#: What the first bytes of code()'s state file hold.
+_MARK = b'"reliacode_coding_state"'
+#: The longest value, in characters, that a message on another run quotes.
+_QUOTED = 200
 
 
 def state_path(state: object, example: str) -> Path:
@@ -211,6 +215,93 @@ def _as_line(record: _Record) -> bytes:
         return json.dumps(data, separators=(",", ":")).encode("ascii") + b"\n"
 
 
+# What differs between two runs --------------------------------------------------------------------
+
+
+def _differences(saved: _FirstLine, now: _FirstLine) -> list[str]:
+    """What this call would do otherwise than the run in the file, in words, or nothing."""
+    theirs, ours = saved.run, now.run
+    lines = []
+    if theirs.codebook.hash != ours.codebook.hash:
+        lines.append(_both("codebook", _named(theirs.codebook), _named(ours.codebook)))
+    if theirs.texts.number != ours.texts.number:
+        lines.append(_both("texts", f"{theirs.texts.number:,}", f"{ours.texts.number:,}"))
+    elif theirs.texts.ids != ours.texts.ids:
+        lines.append("texts: as many as in the file, but with other ids")
+    elif theirs.texts.words != ours.texts.words:
+        lines.append("texts: the ids are the same, but the words of at least one text are not")
+    if theirs.variables != ours.variables:
+        names = [", ".join(f'"{name}"' for name in run.variables) for run in (theirs, ours)]
+        lines.append(_both("variables", *names))
+    if theirs.recipe != ours.recipe:
+        lines.append(_both("recipe", f'"{theirs.recipe}"', f'"{ours.recipe}"'))
+    if theirs.rules != ours.rules:
+        lines.append("rules: their sentences or their variables are not the same")
+    if theirs.attempts != ours.attempts:
+        lines.append(_both("attempts", str(theirs.attempts), str(ours.attempts)))
+    lines += _other_settings(theirs.backend, ours.backend)
+    if theirs.prompts != ours.prompts and _same_questions(theirs, ours):
+        lines.append(_other_words(saved.reliacode_version, now.reliacode_version))
+    return lines
+
+
+def _same_questions(theirs: _SavedRun, ours: _SavedRun) -> bool:
+    """Whether everything that a prompt is made from is the same."""
+    return (theirs.codebook.hash, theirs.variables, theirs.recipe, theirs.rules) == (
+        ours.codebook.hash,
+        ours.variables,
+        ours.recipe,
+        ours.rules,
+    )
+
+
+def _other_words(theirs: str, ours: str) -> str:
+    if theirs == ours:
+        return "prompt: the reliacode that started the file words it in another way than this one"
+    return (
+        f"prompt: reliacode {theirs}, which started the file, words it in another way than this "
+        f"version, {ours}"
+    )
+
+
+def _other_settings(theirs: dict[str, Any], ours: dict[str, Any]) -> list[str]:
+    """The backend's class, and each setting that differs. Of two classes, only the settings that
+    both have say anything."""
+    lines = []
+    names = [name for name in theirs | ours if name != "class"]
+    if theirs.get("class") != ours.get("class"):
+        lines.append(_both("backend", str(theirs.get("class")), str(ours.get("class"))))
+        names = [name for name in names if name in theirs and name in ours]
+    for name in names:
+        # An empty mapping sends nothing, as None does.
+        before, after = (
+            each.get(name) if each.get(name) != {} else None for each in (theirs, ours)
+        )
+        if before != after:
+            lines.append(_both(name, _shown(before), _shown(after)))
+    return lines
+
+
+def _both(name: str, theirs: str, ours: str) -> str:
+    if max(len(theirs), len(ours)) > _QUOTED:
+        return f"{name}: not the same in the file and in this call"
+    return f"{name}: {theirs} in the file, {ours} in this call"
+
+
+def _named(codebook: _SavedCodebook) -> str:
+    version = f" {codebook.version}" if codebook.version else ""
+    return f'"{codebook.name}"{version} ({codebook.hash[: len("sha256:") + 12]})'
+
+
+def _shown(value: object) -> str:
+    """A setting in the words of a message."""
+    if value is None:
+        return "not set"
+    if isinstance(value, (bool, int, float)):
+        return str(value)
+    return json.dumps(value, ensure_ascii=False)
+
+
 # The file -----------------------------------------------------------------------------------------
 
 
@@ -242,16 +333,31 @@ class StateFile:
     ) -> "StateFile":
         """Read the file that a stopped run left, or start the file of a new run."""
         path = state_path(state, "run-state.jsonl")
+        if plan.ledger is not None and _same_file(path, plan.ledger.path):
+            raise ValueError(f"state and ledger name the same file, {path}. Give each its own.")
         first = _first_line(plan, codebook, backend, started)
-        held = path.read_bytes() if path.exists() else b""
-        if not held:
+        beginning = _beginning(path)
+        if not beginning:
             line = _as_line(first)
             _write_whole(path, line)
             return cls(path, first, plan, len(line))
+        if _MARK not in beginning:
+            raise _not_a_state_file(path)
+        held = path.read_bytes()
         lines = held.splitlines()
-        saved = _FirstLine.model_validate(json.loads(lines[0]))
-        if saved.run != first.run:
-            raise ValueError(f"The state file {path} belongs to another run.")
+        try:
+            saved = _FirstLine.model_validate(json.loads(lines[0]))
+        except ValueError:
+            raise _not_a_state_file(path) from None
+        differences = _differences(saved, first)
+        if differences:
+            raise ValueError(
+                f"The state file {path} belongs to another run, so this call cannot go on with "
+                "it. What differs:\n"
+                + "".join(f"- {line}\n" for line in differences)
+                + "Give this run a state file of its own, or make the call that the file was "
+                "started with."
+            )
         opened = cls(path, saved, plan, len(held))
         opened._read(lines[1:], codebook)
         return opened
@@ -293,6 +399,28 @@ class StateFile:
             times = [answer.created_at for result in run.results for answer in result.responses]
             changes["finished_at"] = max([self.started_at, *times])
         return run.model_copy(update=changes)
+
+
+def _beginning(path: Path) -> bytes:
+    """The first bytes of a file, which say what it is. A missing file has none, as a new one."""
+    if not path.exists():
+        return b""
+    with path.open("rb") as file:
+        return file.read(200)
+
+
+def _same_file(one: Path, other: Path) -> bool:
+    try:
+        return os.path.samefile(one, other)
+    except OSError:  # one of them is not there yet
+        return one.resolve() == other.resolve()
+
+
+def _not_a_state_file(path: Path) -> ValueError:
+    return ValueError(
+        f"The file {path} is not a state file that this version of code() can read. It was left "
+        "as it is. Give the run another file name, or check the path."
+    )
 
 
 def _write_whole(path: Path, content: bytes) -> None:

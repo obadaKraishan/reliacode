@@ -290,6 +290,9 @@ All notable changes to this project are recorded here. The format follows
     nothing changes.
   - The file holds the ids of the texts, the codes, the model's raw answers and the records of the
     calls. It never holds a text or the key, but an answer can quote a text.
+  - A file from another run is refused, and the message names what differs: the codebook, the texts
+    or their ids, the variables, the recipe, the rules, the attempts, the prompt, or a setting of
+    the backend that can change an answer.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,
