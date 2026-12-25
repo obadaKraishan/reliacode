@@ -15,7 +15,7 @@ cd reliacode
 uv run python examples/economic-news/figures.py
 ```
 
-The last line is the one command. It takes less than a minute and asks no model. It prints the
+The last line is the one command. It takes about a minute and asks no model. It prints the
 tables of the page and says whether every figure is the same as the committed one.
 
 ## The data

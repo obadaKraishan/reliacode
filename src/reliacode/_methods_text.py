@@ -5,7 +5,7 @@ Each sentence is built from what the records hold. What they do not hold is neve
 coders worked independently, or that a sample was random), and what is missing is stated.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import Any, NamedTuple
 
 from reliacode._markup import (
@@ -57,7 +57,7 @@ from reliacode._methods_facts import (
 from reliacode.backends import RequestParameters, Response
 from reliacode.ledger import UNKNOWN_MODEL, LedgerSummary, Totals
 from reliacode.prevalence import FEW, FEW_IN_STRATUM, LARGE_SHARE, VariablePrevalence
-from reliacode.reliability import VariableReliability
+from reliacode.reliability import MODEL_CODER, VariableReliability
 
 #: How many codes the sentence on low coverage names. Above it, the sentence gives their number,
 #: and the table marks each one.
@@ -602,7 +602,7 @@ def _prevalence(records: Records, tables: Tables) -> list[Line]:
         if group.defined:
             shown.append(position)
             written = [
-                _estimated(names, group.defined),
+                _estimated(records, group.defined),
                 *_gold(records, group.defined, table),
                 _weight(group),
                 *_units_left_out(names, group.defined),
@@ -635,13 +635,46 @@ def _counts(
     return {result.variable: count(result) for result in results}
 
 
-def _estimated(names: Names, results: Sequence[VariablePrevalence]) -> Line:
+def _among(records: Records, results: Sequence[VariablePrevalence]) -> Line:
+    """The units that the shares are for: "the 60 comments the model coded". Where the run has
+    codes for more of them, both numbers: "58 of the 60 comments the model coded"."""
+    names, coding = records.names, records.coding
+
+    def coded(each: VariablePrevalence) -> int:
+        # The codes of the run are those of the coder "model". Another name can stand for another
+        # model, whose run is not the one given.
+        ours = coding is not None and each.model == MODEL_CODER
+        return max(each.population_units, coding.coded[each.variable] if ours else 0)
+
+    some, every = _counts(results, lambda each: each.population_units), _counts(results, coded)
+    if some == every:
+        if len(set(some.values())) == 1:
+            return ("the ", *names.count(results[0].population_units), " the model coded")
+        return ("the ", names.noun, " the model coded (", *names.each(some), ")")
+    if len(set(some.values())) == len(set(every.values())) == 1:
+        both = f"{_span(some.values())} of the {_span(every.values())} "
+        return (both, names.noun, " the model coded")
+    if len(some) > MOST_VARIABLES:
+        both = f"{_span(some.values())} of the {_span(every.values())}"
+        return (names.noun, f" the model coded ({both}, depending on the variable)")
+    parts = [
+        ("all " if count == every[name] else f"{count:,} of the ", f"{every[name]:,} for ")
+        for name, count in some.items()
+    ]
+    each = listed((*part, *names.variable(name)) for part, name in zip(parts, some, strict=True))
+    return (names.noun, " the model coded (", *each, ")")
+
+
+def _span(counts: Collection[int]) -> str:
+    """The least and the greatest of the counts, "55 to 60", or the one that they all are."""
+    low, high = min(counts), max(counts)
+    return f"{low:,}" if low == high else f"{low:,} to {high:,}"
+
+
+def _estimated(records: Records, results: Sequence[VariablePrevalence]) -> Line:
     """What was estimated, among which units, how, and from which gold units."""
-    population = _counts(results, lambda each: each.population_units)
+    names = records.names
     gold = _counts(results, lambda each: each.gold_units)
-    among: Line = (*names.count(results[0].population_units), " the model coded")
-    if len(set(population.values())) > 1:
-        among = (names.noun, " the model coded (", *names.each(population), ")")
     corrected = names.count(results[0].gold_units)
     if len(set(gold.values())) > 1:
         corrected = (names.noun, " (", *names.each(gold), ")")
@@ -651,7 +684,8 @@ def _estimated(names: Names, results: Sequence[VariablePrevalence]) -> Line:
         most = many(max(strata), "stratum", "strata")
         where = f" from {most}" if len(strata) == 1 else f" from up to {most}"
     return (
-        *("The share of each code of ", *_variables(names, results), " among the ", *among),
+        *("The share of each code of ", *_variables(names, results), " among "),
+        *_among(records, results),
         " was estimated by prediction-powered inference (PPI++; Angelopoulos, Duchi & Zrnic, ",
         "2023), which corrects the model's codes by the gold codes of ",
         *(*corrected, f"{where}."),

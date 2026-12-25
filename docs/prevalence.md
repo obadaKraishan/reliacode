@@ -146,6 +146,7 @@ for stratum in by_site.strata:
         f"{stratum.name}: {stratum.population_units:,} comments, {stratum.gold_units} gold, "
         f"share {stratum.share:.2f}"
     )
+
 aspersion = by_site.category("aspersion")
 low, high = aspersion.ppi.low, aspersion.ppi.high
 print(f"aspersion: PPI {aspersion.ppi.value:.3f} [{low:.3f}, {high:.3f}]")

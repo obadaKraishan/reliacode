@@ -4,7 +4,7 @@ Run it from the folder of the repository:
 
     uv run python examples/economic-news/figures.py
 
-It takes less than a minute, asks no model and reads nothing from the internet. It prints the
+It takes about a minute, asks no model and reads nothing from the internet. It prints the
 tables of the case study and compares every figure with the committed ones in results/.
 
 After new answers from the models (see ask_models.py), `--write` saves the figures, the tables and
