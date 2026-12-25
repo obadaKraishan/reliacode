@@ -341,8 +341,8 @@ def all_tables(figures: dict) -> dict[str, str]:
                 (
                     name,
                     f"{row['headlines']}",
-                    f"{row['agreement']:.3f}",
-                    f"{PAPER[name][0]:.2f}",
+                    f"{row['agreement']:.1%}",
+                    f"{PAPER[name][0]:.0%}",
                     f"{row['alpha']:.3f}",
                     f"{PAPER[name][1]:.2f}",
                 )
@@ -368,10 +368,11 @@ def all_tables(figures: dict) -> dict[str, str]:
             for name, row in coders.items()
         ],
     )
-    tables["The agreed tone and the models' codes"] = table(
-        ["The agreed tone", *(f"{NAMES[model]}: {tone}" for model in MODELS for tone in TONES)],
+    tables["The models' codes for each agreed tone"] = table(
+        ["Model", "The agreed tone", *(f"Coded {code}" for code in TONES)],
         [
-            [tone, *(f"{models[model]['table'][tone][code]}" for model in MODELS for code in TONES)]
+            (NAMES[model], tone, *(f"{models[model]['table'][tone][code]}" for code in TONES))
+            for model in MODELS
             for tone in TONES
         ],
     )
