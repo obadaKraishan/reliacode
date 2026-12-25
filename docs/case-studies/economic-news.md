@@ -41,6 +41,9 @@ and each has one of three tones: negative, neutral or positive. This page uses t
   headline was coded by one of them. This page calls these codes the student's. The headlines are
   the archive of the second question.
 
+Some headlines read the same: 77 texts occur more than once, and 7 of the 6,038 headlines have the
+same text as one of the 284. They stay in, as in the authors' files.
+
 For the 284 headlines, the files also hold the codes of crowd coders and of several students. The
 paper reports how well these people agree with the agreed tone, and reliacode gives the same
 figures. The brackets hold the figures in the paper:

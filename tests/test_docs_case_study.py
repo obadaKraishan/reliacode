@@ -8,6 +8,7 @@ import io
 import json
 import re
 import shutil
+from collections import Counter
 
 import httpx
 import pytest
@@ -189,6 +190,16 @@ def narrower(model: str) -> str:
     return f"{min(cuts):.0%} to {max(cuts):.0%}"
 
 
+def same_texts() -> tuple[int, int]:
+    """How many texts occur more than once, and how many headlines of the archive have the text of
+    one with an agreed tone. The ledger has a hash of each text, so this needs no headline."""
+    hashes = {line.response_id: line.text_hash for line in figures.model_ledger(HAIKU)}
+    texts = {each.unit: hashes[each.responses[-1].response_id] for each in committed(HAIKU).results}
+    agreed = {texts[unit] for unit in figures.human_codes()["agreed"]["authors"]}
+    archive = [texts[unit] for unit in figures.human_codes()["archive"]["student"]]
+    return sum(n > 1 for n in Counter(texts.values()).values()), sum(t in agreed for t in archive)
+
+
 def test_every_figure_in_the_text_is_a_committed_one() -> None:
     """Each sentence with figures is written again from the committed ones. When these sentences are
     taken out of the text, no number is left but those in names, years and headings."""
@@ -216,6 +227,7 @@ def test_every_figure_in_the_text_is_a_committed_one() -> None:
     }
     assert opposite["hosted"] == 1
     archive = figures.human_codes()["archive"]["student"]
+    repeated, shared = same_texts()
     said = [
         f"the tone of {hosted['calls']['headlines']:,} Dutch headlines",
         f"agreed on is {alphas['hosted'].replace(' ', ', with a 95% interval of ', 1)}.",
@@ -229,6 +241,8 @@ def test_every_figure_in_the_text_is_a_committed_one() -> None:
         f"took {hosted['calls']['minutes']:.0f} minutes and {hosted['calls']['cost']:.2f} US "
         "dollars.",
         f"took {small['calls']['minutes']:.0f} minutes on a fast Mac",
+        f"{repeated} texts occur more than once, and {shared} of the {len(archive):,} headlines "
+        "have the same text as one of the 284.",
         f"an alpha of {value:.2f} for the students among each other, on {headlines} headlines.",
         f"has {sample['headlines']} headlines that two or more students coded, and their alpha is "
         f"{sample['alpha']:.3f} [{sample['low']:.3f}, {sample['high']:.3f}].",
