@@ -24,6 +24,7 @@ import argparse
 import gzip
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -169,14 +170,19 @@ def run_all(model: str, transport: httpx.BaseTransport | None = None) -> None:
 def keep(model: str) -> None:
     folder = RUNS / folder_of(model)
     record = json.loads((folder / "run.json").read_text(encoding="utf-8"))
-    left_out = only_codes(record.get("run", record)["results"])
+    run = record.get("run", record)
+    left_out = only_codes(run["results"])
     if "state" in record:
         record["state"] = "state.json"  # the name of the file, without this computer's folders
+    lines = (folder / "ledger.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
+    started = datetime.fromisoformat(run["started_at"])
+    test = [line for line in lines if datetime.fromisoformat(json.loads(line)["at"]) < started]
     there = RESULTS / folder_of(model)
     there.mkdir(parents=True, exist_ok=True)
     for name, text in (
         ("run.json", json.dumps(record, ensure_ascii=False, separators=(",", ":"))),
-        ("ledger.jsonl", (folder / "ledger.jsonl").read_text(encoding="utf-8")),
+        ("ledger.jsonl", "".join(lines[len(test) :])),
+        ("test-ledger.jsonl", "".join(test)),
     ):
         (there / f"{name}.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
     print(f"In {there}. Answers left out because they held more than a code: {left_out:,}.")

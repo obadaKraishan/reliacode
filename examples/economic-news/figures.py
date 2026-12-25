@@ -74,11 +74,9 @@ def model_run(model: str) -> reliacode.CodingRun | reliacode.BatchRun:
 
 
 def model_ledger(model: str) -> list[reliacode.LedgerEntry]:
-    """The run's lines in the ledger. The lines before them are those of the 20 test headlines."""
+    """The ledger of the run, without the calls for the 20 test headlines."""
     text = gzip.decompress((RESULTS / folder_of(model) / "ledger.jsonl.gz").read_bytes())
-    lines = [reliacode.LedgerEntry.model_validate_json(line) for line in text.splitlines()]
-    started = coding(model_run(model)).started_at
-    return [line for line in lines if line.at >= started]
+    return [reliacode.LedgerEntry.model_validate_json(line) for line in text.splitlines()]
 
 
 def tones_of(run: reliacode.CodingRun) -> Tones:
@@ -248,7 +246,7 @@ def other_samples(tones: Tones, archive: Tones) -> dict[str, dict]:
 
 
 def calls(model: str) -> dict[str, float]:
-    """What the run took, from its ledger. The test of 20 headlines is not in it."""
+    """What the run took, from its ledger."""
     run, total = coding(model_run(model)), reliacode.summarize(model_ledger(model), PRICES).total
     return {
         "headlines": len(run.results),

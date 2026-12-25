@@ -2,6 +2,7 @@
 answer here: no test calls a model, and every headline is invented."""
 
 import gzip
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -108,7 +109,11 @@ def test_granite_is_tried_out_and_then_asked_for_every_headline_once(
         gzip.decompress((kept / "run.json.gz").read_bytes())
     )
     assert [result.unit for result in run.results] == list(HEADLINES)
-    assert len(gzip.decompress((kept / "ledger.jsonl.gz").read_bytes()).splitlines()) == 9
+    for name, texts in (("ledger", HEADLINES), ("test-ledger", TRIAL)):
+        lines = gzip.decompress((kept / f"{name}.jsonl.gz").read_bytes()).splitlines()
+        assert [json.loads(line)["text_hash"] for line in lines] == [
+            f"sha256:{hashlib.sha256(headline.encode()).hexdigest()}" for headline in texts.values()
+        ]
 
 
 def test_haiku_is_tried_out_and_the_cost_of_the_run_is_estimated(
@@ -163,7 +168,11 @@ def test_an_answer_with_more_than_a_code_is_not_kept(capsys: pytest.CaptureFixtu
     assert "held more than a code: 2." in capsys.readouterr().out
     kept = ask_models.RESULTS / "claude-haiku-5-5"
     files = {file.name: gzip.decompress(file.read_bytes()).decode() for file in kept.iterdir()}
-    assert set(files) == {"run.json.gz", "ledger.jsonl.gz"}
+    assert set(files) == {"run.json.gz", "ledger.jsonl.gz", "test-ledger.jsonl.gz"}
+    assert [len(files[f"{name}.jsonl.gz"].splitlines()) for name in ("test-ledger", "ledger")] == [
+        2,
+        8,
+    ]
     assert "verzonnen" not in "".join(files.values())
     done = reliacode.BatchRun.model_validate_json(files["run.json.gz"])
     assert done.state == "state.json"

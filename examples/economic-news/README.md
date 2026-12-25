@@ -75,7 +75,8 @@ in the script. It also checks that `human_codes.csv` and `samples.json` follow f
 | `results/model_codes.csv` | the code of each model for each headline |
 | `results/figures.json`, `results/tables.md` | every figure, and the tables of the page |
 | `results/<model>/run.json.gz` | the record of the run: each answer with its settings and times |
-| `results/<model>/ledger.jsonl.gz` | the ledger: one line per call, with the 20 calls of the test first |
+| `results/<model>/ledger.jsonl.gz` | the ledger of the run: one line per call |
+| `results/<model>/test-ledger.jsonl.gz` | the ledger of the 20 calls for the test, which are in no figure |
 | `results/<model>/methods.md`, `supplement.md` | the methods text and its supplement, as reliacode wrote them |
 
 ## Ask the models again
