@@ -105,7 +105,7 @@ with source.open(encoding="utf-8", newline="") as file:
 ```
 
 **`granite4:3b`** is a small, free model by IBM. It runs on your own computer with
-[Ollama](https://ollama.com):
+[Ollama](https://ollama.com). For the study, it took 14 minutes on a fast Mac:
 
 ```python
 granite = reliacode.OpenAICompatibleBackend(
@@ -119,10 +119,8 @@ granite = reliacode.OpenAICompatibleBackend(
 local = reliacode.code(codebook, headlines, backend=granite)
 ```
 
-**Claude Haiku 5.5** is a hosted model by Anthropic. **The next lines cost money,** and they need
-an API key. They also send the headlines to Anthropic. These are public, but read
-[Privacy](../privacy.md) before you send texts of your own. All requests go as one batch, which
-costs half as much as sending them one by one:
+**Claude Haiku 5.5** is a hosted model by Anthropic. reliacode ships no prices, so you write down
+the ones you read. These are Anthropic's, for a million tokens:
 
 ```python
 prices = reliacode.PriceTable(
@@ -138,6 +136,13 @@ prices = reliacode.PriceTable(
         )
     },
 )
+```
+
+**The next lines cost money,** and they need an API key. They also send the headlines to
+Anthropic. These are public, but read [Privacy](../privacy.md) before you send texts of your own.
+All requests go as one batch, which costs half as much as sending them one by one:
+
+```python
 haiku = reliacode.AnthropicBackend(
     "claude-haiku-5-5",
     thinking={"type": "adaptive"},
@@ -202,6 +207,7 @@ def as_rows(coder, tones):
 
 with open(study / "human_codes.csv", encoding="utf-8", newline="") as file:
     people = list(csv.DictReader(file))
+
 agreed = {row["id"]: row["tone"] for row in people if row["set"] == "agreed"}
 
 codes = reliacode.read_codes(codebook, as_rows("the agreed tone", agreed), run=batch.run)

@@ -1,6 +1,7 @@
 """docs/case-studies/economic-news.md: its Python runs in order, its tables are the ones that
 figures.py makes, and every figure in its text is one of the committed figures."""
 
+import codeop
 import contextlib
 import csv
 import io
@@ -97,7 +98,33 @@ def steps(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, object]]:
     return done
 
 
+def test_each_block_can_be_pasted_into_pythons_prompt() -> None:
+    """The prompt of Python 3.12 and older reads line by line, and an indented part ends only with
+    an empty line. A file with the same lines would run without it."""
+    for language, body in BLOCKS:
+        if language == "python":
+            waiting: list[str] = []
+            for line in [*body.splitlines(), ""]:
+                waiting.append(line)
+                if codeop.compile_command("\n".join(waiting)) is not None:
+                    waiting = []
+            assert waiting == []
+
+
+def test_the_lines_that_cost_money_stand_alone() -> None:
+    """A reader who only reads the saved run needs the prices, and never the lines that ask."""
+    (paid,) = [body for _, body in BLOCKS if "reliacode.code_in_batches(" in body]
+    assert "PriceTable" not in paid
+    before = DOC[: DOC.index(paid)].rstrip().splitlines()
+    assert any(line.startswith("**The next lines cost money,**") for line in before[-6:])
+
+
 def test_the_page_asks_the_models_as_the_study_did(steps: list[dict[str, object]]) -> None:
+    shown, whole = steps[-1]["prices"], ask_models.PRICES
+    assert (shown.currency, shown.read_on) == (whole.currency, whole.read_on)
+    # The study's table also has the price of a cache of five minutes, which no call used.
+    unused = {"cache_write_5m_per_million": None}
+    assert shown.prices == {HAIKU: whole.prices[HAIKU].model_copy(update=unused)}
     asked = {
         GRANITE: next(step["local"] for step in steps if "local" in step),
         HAIKU: next(step["batch"].run for step in steps if "batch" in step),
