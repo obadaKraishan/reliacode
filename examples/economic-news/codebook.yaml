@@ -1,0 +1,82 @@
+# Codebook of the case study on the tone of economic news.
+#
+# Written in our own words from the instructions that van Atteveldt, van der Velden and Boukes
+# (2021) gave their crowd coders, published with their data in report/crowdcoding.md of
+# https://github.com/vanatteveldt/ecosent. It is not their instrument. The headlines to code are in
+# Dutch. Every example below is invented, and none is from the data.
+#
+# Provenance: llm_drafted_human_validated (drafted with Claude Code, Claude Opus 5.6; reviewed by
+# the author on 2026-12-24).
+
+name: economic-news-tone
+version: "1.0"
+title: Tone of economic news headlines
+description: Whether a headline says that the economy, or a part of it, is doing badly or well.
+language: nl
+unit_of_analysis: >
+  The headline of one news item from a Dutch newspaper or news website, without the item itself.
+instructions: >
+  Code only what the headline says. Leave out what you know about the event, the company or what
+  happened later. Code the judgment in the headline, not your own opinion of the news.
+references:
+  - >-
+    van Atteveldt, W., van der Velden, M. A. C. G., & Boukes, M. (2021). The validity of sentiment
+    analysis: Comparing manual annotation, crowd-coding, dictionary approaches, and machine learning
+    algorithms. Communication Methods and Measures, 15(2), 121-140.
+    https://doi.org/10.1080/19312458.2020.1869198
+variables:
+  - name: tone
+    label: Tone about the economy
+    definition: >
+      Whether the headline says that things are going badly or well in the economy or in a part of
+      it, such as jobs, prices, housing, trade or a single company.
+    type: ordinal
+    decision_rules:
+      - >
+        Code negative or positive only when the headline itself makes clear that things are going
+        badly or well. Otherwise code neutral.
+      - >
+        A figure on its own is a fact, so it is neutral. It is not neutral when the headline says
+        that things got better or worse, or that they are better or worse than feared or hoped for.
+      - >
+        When a headline holds both good and bad news, or when it is unclear which of the two it is,
+        code neutral.
+      - >
+        Good or bad news about a company counts as good or bad news about the economy. Good or bad
+        news about one person does not, so code it neutral.
+      - >
+        A new director, an award, a takeover or a change in a tax is neutral, unless the headline
+        says that the economy or a company gains or suffers from it.
+      - >
+        When the headline is clearly bad or good news but may not be about the economy, code
+        negative or positive all the same.
+    categories:
+      - code: negative
+        level: -1
+        definition: >
+          The headline says that the economy or a part of it is doing badly or getting worse. For
+          example, the economy shrinks, more people are out of work, fewer homes are sold, or a
+          company goes bankrupt or cuts jobs.
+        examples:
+          - text: Furniture chain closes forty stores
+          - text: More families fall behind on the rent
+      - code: neutral
+        level: 0
+        definition: >
+          The headline states a fact without saying whether it is good or bad, holds good and bad
+          news together, or leaves open which of the two it is.
+        examples:
+          - text: Average house costs 240,000 euros
+            note: The headline does not say whether that is high or low.
+          - text: Exports pick up, but shops stay empty
+            note: Good and bad news together.
+      - code: positive
+        level: 1
+        definition: >
+          The headline says that the economy or a part of it is doing well or getting better. For
+          example, the economy grows, more people find work, consumers gain confidence, or a company
+          grows, makes a profit or expands.
+        examples:
+          - text: Shipyard hires two hundred welders
+          - text: Fewer cafés close than feared
+            note: Better than feared is good news.
