@@ -21,7 +21,7 @@ from reliacode import (
     read_codes,
     variable_prevalence,
 )
-from reliacode.prevalence import MODEL_ONLY_NOTE, PrevalenceEstimate
+from reliacode.prevalence import COVERAGE_GUIDE, MODEL_ONLY_NOTE, PrevalenceEstimate
 from reliacode.reliability import CodedValue
 
 YES_NO = parse_codebook(one_variable(["yes", "no"]))
@@ -483,13 +483,13 @@ def test_a_large_stratum_with_few_gold_units_that_have_the_code_gets_a_note() ->
     assert stratum_notes(result, "yes") == [
         'The stratum "forum" holds 67% of the population, but only 4 of its 40 gold units have '
         '"yes" (fewer than 5), so the interval may cover less than its nominal 95%. See "How well '
-        'the interval covers" in docs/prevalence.md.'
+        f'the interval covers" at {COVERAGE_GUIDE}.'
     ]
     # The same four units are the ones that lack "no", the code near 100%.
     assert stratum_notes(result, "no") == [
         'The stratum "forum" holds 67% of the population, but only 4 of its 40 gold units lack '
         '"no" (fewer than 5), so the interval may cover less than its nominal 95%. See "How well '
-        'the interval covers" in docs/prevalence.md.'
+        f'the interval covers" at {COVERAGE_GUIDE}.'
     ]
     wider = variable_prevalence(YES_NO, codes, "v", gold="anna", strata=strata, confidence=0.975)
     assert "less than its nominal 97.5%." in stratum_notes(wider, "yes")[0]
@@ -537,7 +537,7 @@ def test_several_such_strata_are_named_in_one_note_the_largest_first() -> None:
         'population; 0 of 40 gold units) and "blog" (17% of the population; 1 of 40 gold units) '
         'each hold a large share of the population, but few of their gold units have "yes" (fewer '
         'than 5 in each), so the interval may cover less than its nominal 95%. See "How well the '
-        'interval covers" in docs/prevalence.md.'
+        f'interval covers" at {COVERAGE_GUIDE}.'
     ]
 
 

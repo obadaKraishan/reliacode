@@ -72,6 +72,10 @@ FEW = 10
 #: the designs whose intervals cover too little, and with few samples of the others.
 LARGE_SHARE = 0.10
 FEW_IN_STRATUM = 5
+#: Where that part of the guide is on the site. The note sends its reader there.
+COVERAGE_GUIDE = (
+    "https://obadakraishan.github.io/reliacode/prevalence.html#how-well-the-interval-covers"
+)
 #: How many units an error names before it only counts the rest.
 _SHOWN_UNITS = 5
 
@@ -1048,8 +1052,8 @@ def _stratum_notes(code: str, strata: Sequence[_Stratum], data: _Data) -> list[s
             )
         notes.append(
             f"{found}, so the interval may cover less than its nominal "
-            f'{100 * data.settings.confidence:g}%. See "How well the interval covers" in '
-            "docs/prevalence.md."
+            f'{100 * data.settings.confidence:g}%. See "How well the interval covers" at '
+            f"{COVERAGE_GUIDE}."
         )
     return notes
 
