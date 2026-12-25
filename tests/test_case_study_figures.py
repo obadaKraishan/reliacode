@@ -1,6 +1,7 @@
 """The figures of the case study on economic news: those of the paper come out again, and the
 committed ones follow from the committed codes."""
 
+import math
 import random
 
 import pytest
@@ -36,12 +37,15 @@ def test_a_vote_without_a_winner_is_neutral() -> None:
     assert figures.vote(coders, 2) == {"1": "neutral", "2": "positive"}
 
 
-def test_a_perfect_model_gives_intervals_with_no_width(sets) -> None:
+def test_a_perfect_model_makes_the_300_count_as_all_headlines(sets) -> None:
+    """PPI++ takes the 6,038 headlines for a sample too, so the interval does not shrink to
+    nothing. It is as wide as one from all the codes together, 6,038 and 300."""
     archive = sets["archive"]["student"]
-    found = figures.intervals(archive, archive, range(1, 4))
+    found = figures.intervals(archive, archive, range(1, 11))
     for tone in figures.TONES:
-        assert (found[tone]["ppi_holds"], found[tone]["ppi_width"]) == (3, 0)
-        assert found[tone]["alone_width"] / 3 == pytest.approx(0.1, abs=0.02)
+        narrower = found[tone]["ppi_width"] / found[tone]["alone_width"]
+        assert narrower == pytest.approx(math.sqrt(300 / 6338), rel=0.03)
+        assert found[tone]["ppi_holds"] == 10
 
 
 def test_a_model_that_guesses_is_no_better_than_the_300_alone(sets) -> None:
