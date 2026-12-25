@@ -45,6 +45,7 @@ model = reliacode.variable_reliability(
 
 with open("sites.csv", encoding="utf-8", newline="") as file:
     sites = {row["unit"]: row["site"] for row in csv.DictReader(file)}
+
 prevalence = reliacode.variable_prevalence(
     codebook, codes, "incivility_form", gold=["anna", "ben"], strata=sites
 )

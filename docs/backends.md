@@ -307,6 +307,7 @@ run = code(codebook, comments, backend=backend, recipe="per_unit", rules=[severi
 
 for row in run.table():
     print(row)
+
 for result in run.missing():
     print(result.unit, result.variable, result.missing_reason)
 ```
@@ -576,6 +577,7 @@ for line in ledger.entries():
     print(
         line.prompt_tokens, line.cache_write_tokens, line.cache_read_tokens, line.completion_tokens
     )
+
 print(run.results[0].parameters.cache, run.results[0].parameters.thinking)
 print(f"{ledger.summary().total.cost:.6f} USD")
 ```

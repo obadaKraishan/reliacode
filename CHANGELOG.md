@@ -322,6 +322,8 @@ All notable changes to this project are recorded here. The format follows
   coded: "among 6,038 of the 6,322 headlines the model coded". It said "among the 6,038 headlines",
   beside a first sentence with 6,322.
 - The quickstart says how to paste a block into a terminal.
+- Every Python example in the README and in the guides can be pasted into Python's own prompt. Four
+  of them had no empty line after an indented part, which Python 3.12 and older need there.
 - The checks on GitHub name each action by its commit, with the version beside it.
 
 ### Removed
