@@ -293,6 +293,11 @@ All notable changes to this project are recorded here. The format follows
   - A file from another run is refused, and the message names what differs: the codebook, the texts
     or their ids, the variables, the recipe, the rules, the attempts, the prompt, or a setting of
     the backend that can change an answer.
+  - A last line that a stop cut off is dropped, and its text is asked again. A broken line anywhere
+    else is refused, with its number. So is a line whose codes are no longer those that its answers
+    give, for example because the check of a rule has changed.
+  - Only one program can use a state file at a time. A run stops when another one has written to its
+    file.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

@@ -33,6 +33,7 @@ from pydantic import (
 
 from reliacode.anthropic_backend import AnthropicBackend
 from reliacode.backends import (
+    CredentialFieldError,
     OpenAICompatibleBackend,
     Response,
     _check_base_url,
@@ -66,6 +67,8 @@ _SETTINGS = (
 _MARK = b'"reliacode_coding_state"'
 #: The longest value, in characters, that a message on another run quotes.
 _QUOTED = 200
+#: How many lines a message on unusable lines names before it only counts the rest.
+_LISTED = 10
 
 
 def state_path(state: object, example: str) -> Path:
@@ -304,6 +307,11 @@ def _shown(value: object) -> str:
 
 # The file -----------------------------------------------------------------------------------------
 
+#: What was asked: a text's id with a variable, or with all of them joined by "+".
+_Key = tuple[str | int, str]
+#: The number of a line that cannot be used, with what is wrong with it.
+_Problem = tuple[int, str]
+
 
 class StateFile:
     """The state file of one call of :func:`reliacode.code`.
@@ -319,7 +327,7 @@ class StateFile:
         self._version = first.reliacode_version
         self._plan = plan
         self._size = size  # the file's, after this call last read or wrote it
-        self._finished: dict[tuple[str | int, str], list[CodingResult]] = {}
+        self._finished: dict[_Key, list[CodingResult]] = {}
         self._added = False
 
     @classmethod
@@ -344,9 +352,8 @@ class StateFile:
         if _MARK not in beginning:
             raise _not_a_state_file(path)
         held = path.read_bytes()
-        lines = held.splitlines()
         try:
-            saved = _FirstLine.model_validate(json.loads(lines[0]))
+            saved = _FirstLine.model_validate(json.loads(held.split(b"\n", 1)[0]))
         except ValueError:
             raise _not_a_state_file(path) from None
         differences = _differences(saved, first)
@@ -359,21 +366,100 @@ class StateFile:
                 "started with."
             )
         opened = cls(path, saved, plan, len(held))
-        opened._read(lines[1:], codebook)
+        opened._read(held, codebook)
         return opened
 
-    def _read(self, lines: list[bytes], codebook: "Codebook") -> None:
-        """Put the answers in the file through the check that a fresh answer goes through."""
-        kept = {}
-        for raw in lines:
-            line = _FinishedLine.model_validate(json.loads(raw))
-            kept[line.unit, "+".join(line.codes)] = line
+    def _read(self, held: bytes, codebook: "Codebook") -> None:
+        """Take over the finished lines, or refuse the file for the lines that cannot be used. Only
+        when nothing speaks against the file is a last line mended."""
+        lines, damaged, end = _finished_lines(held)
+        other_codes: list[_Problem] = []
         for task in self._plan.tasks(codebook):
-            line = kept.get((task.unit, task.work.label))
-            if line is not None:
-                for response in line.responses:
-                    task.take(response, record=False)
-                self._finished[task.unit, task.work.label] = task.results()
+            key = (task.unit, task.work.label)
+            if key in lines:
+                number, line = lines.pop(key)
+                results = _results_again(task, line)
+                if results is None:
+                    other_codes.append((number, "has other codes than its answers give now."))
+                else:
+                    self._finished[key] = results
+        for number, _ in lines.values():
+            damaged.append((number, "is for a text or a variable that is not in this run."))
+        if damaged or other_codes:
+            raise self._unusable(damaged, other_codes)
+        line_end = b"" if held.endswith(b"\n", 0, end) else b"\n"
+        if end < len(held) or line_end:
+            self._mend(end, line_end)
+        logger.info(
+            "Going on with the state file %s: %d of the %d texts are finished.",
+            self.path,
+            self._texts_finished(),
+            len(self._plan.units),
+        )
+
+    def _unusable(self, damaged: list[_Problem], other_codes: list[_Problem]) -> ValueError:
+        problems = sorted(damaged + other_codes)
+        count = len(problems)
+        named = [f"- Line {number} {words}\n" for number, words in problems[:_LISTED]]
+        if count > _LISTED:
+            named.append(f"- and {count - _LISTED:,} more.\n")
+        why = [self._changed_since()] if other_codes else []
+        way_out = "Go back to what the file was started with"
+        if damaged or why == [""]:
+            why.insert(
+                0, "A stop can only cut off the last line, so something else has changed this file."
+            )
+            way_out = "Put back a copy of it"
+        return ValueError(
+            f"The state file {self.path} cannot be used, because of {count:,} "
+            f"{'line' if count == 1 else 'lines'}:\n{''.join(named)}"
+            f"{' '.join(filter(None, why))} Nothing was asked, and the file was left as it is. "
+            f"{way_out}, or delete the lines named here: their texts are then asked again."
+        )
+
+    def _changed_since(self) -> str:
+        """What outside the file can make its answers give other codes, or nothing."""
+        from reliacode import __version__  # here, because the package imports this module
+
+        versions = f"({self._version} in the file, {__version__} now)"
+        if __version__ == self._version:
+            return "The check of a rule may have changed." if self._plan.rules else ""
+        if self._plan.rules:
+            return f"The check of a rule may have changed, or the version of reliacode {versions}."
+        return f"The version of reliacode has changed {versions}."
+
+    def _mend(self, end: int, line_end: bytes) -> None:
+        """Take away what a stop left of the last line, or add the line end that it did not get."""
+        self._check_unchanged()
+        with self.path.open("r+b") as file:
+            file.truncate(end)
+            file.seek(end)
+            file.write(line_end)
+            file.flush()
+            os.fsync(file.fileno())
+        self._size = end + len(line_end)
+
+    def _check_unchanged(self) -> None:
+        """Never write after another program: both would ask for the same texts."""
+        try:
+            size = self.path.stat().st_size
+        except FileNotFoundError:
+            size = None
+        if size != self._size:
+            raise RuntimeError(
+                f"The state file {self.path} has changed since this run last wrote to it. Another "
+                "program may be using it, and only one can at a time. This run stopped and wrote "
+                "nothing more to it. Let the other program finish, or stop it, and make the same "
+                "call again."
+            )
+
+    def _texts_finished(self) -> int:
+        """How many texts have an answer for every variable."""
+        plan = self._plan
+        labels = ["+".join(plan.names)] if plan.recipe == "per_unit" else plan.names
+        return sum(
+            all((unit, label) in self._finished for label in labels) for unit, _ in plan.units
+        )
 
     def results_of(self, task: "_VariableTask | _UnitTask") -> "list[CodingResult] | None":
         """The task's results, if its answers are in the file."""
@@ -383,6 +469,7 @@ class StateFile:
         """Add a finished task as one line, and wait until it is on the disk."""
         codes = {result.variable: result.code for result in results}
         line = _as_line(_FinishedLine(unit=task.unit, codes=codes, responses=task.responses))
+        self._check_unchanged()
         with self.path.open("ab") as file:
             file.write(line)
             file.flush()
@@ -399,6 +486,56 @@ class StateFile:
             times = [answer.created_at for result in run.results for answer in result.responses]
             changes["finished_at"] = max([self.started_at, *times])
         return run.model_copy(update=changes)
+
+
+def _finished_lines(
+    held: bytes,
+) -> tuple[dict[_Key, tuple[int, _FinishedLine]], list[_Problem], int]:
+    """The finished lines by text and variable, each with its number, then the lines that cannot be
+    read, and where the file ends without a last line that a stop cut off."""
+    kept: dict[_Key, tuple[int, _FinishedLine]] = {}
+    damaged: list[_Problem] = []
+    end = len(held)
+    lines = held.split(b"\n")  # nothing else ends a line: an answer can hold a U+2028
+    filled = [number for number, raw in enumerate(lines, 1) if raw.strip()]
+    for number in filled[1:]:
+        try:
+            data = json.loads(lines[number - 1])
+        except ValueError:
+            if number == filled[-1]:
+                end = sum(len(raw) + 1 for raw in lines[: number - 1])
+            else:
+                damaged.append((number, "is not complete JSON."))
+            continue
+        try:
+            line = _FinishedLine.model_validate(data)
+        except (ValueError, CredentialFieldError):
+            damaged.append((number, "is not a line that code() writes."))
+            continue
+        earlier = kept.setdefault((line.unit, "+".join(line.codes)), (number, line))[0]
+        if earlier != number:
+            damaged.append((number, f"repeats line {earlier} ({_task_name(line)})."))
+    return kept, damaged, end
+
+
+def _results_again(
+    task: "_VariableTask | _UnitTask", line: _FinishedLine
+) -> "list[CodingResult] | None":
+    """The task's results from the answers in the file, which go through the check that a fresh
+    answer goes through. ``None`` when that gives other codes than the line has."""
+    for response in line.responses:
+        if task.done:
+            return None
+        task.take(response, record=False)
+    if not task.done:
+        return None
+    results = task.results()
+    return results if {result.variable: result.code for result in results} == line.codes else None
+
+
+def _task_name(line: _FinishedLine) -> str:
+    text = f'the text "{line.unit}"' if isinstance(line.unit, str) else f"text {line.unit}"
+    return f'{text}, variable "{next(iter(line.codes))}"' if len(line.codes) == 1 else text
 
 
 def _beginning(path: Path) -> bytes:

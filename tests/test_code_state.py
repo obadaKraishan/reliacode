@@ -5,6 +5,8 @@ Every codebook, text and answer here is invented.
 """
 
 import json
+import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -544,3 +546,294 @@ def test_other_arguments_are_checked_before_the_file_is_touched(state: Path) -> 
         with pytest.raises(ValueError):
             coded(FakeBackend([]), state=state, **wrong)
     assert not state.exists()
+
+
+# A last line that was cut off --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("recipe", RECIPES)
+def test_a_run_goes_on_from_a_file_cut_at_any_byte(
+    recipe: str, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "fsync", lambda descriptor: None)  # some thousand files, for speed
+    texts = {unit: TEXTS[unit] for unit in ("شارع", 1)}
+    settings = {"texts": texts} if recipe == "per_unit" else {"texts": texts, "variables": "tone"}
+    expected = timeless(coded(FakeBackend(model), recipe, state=state, **settings))
+    held = state.read_bytes()
+    first, second = (number + 1 for number, byte in enumerate(held[:-1]) if byte == ord("\n"))
+    for cut in range(first, len(held) + 1):
+        state.write_bytes(held[:cut])
+        backend = FakeBackend(model)
+        assert timeless(coded(backend, recipe, state=state, **settings)) == expected
+        # A line without its line end is whole. The first text takes two calls, the other one.
+        assert len(backend.calls) == (3 if cut < second - 1 else 1 if cut < len(held) - 1 else 0)
+        assert state.read_bytes().count(b"\n") == held.count(b"\n")
+        assert state.read_bytes().startswith(held[: first if cut < second - 1 else second])
+
+
+def test_what_is_left_of_a_line_never_stays_in_the_file(state: Path) -> None:
+    """Also when it is followed by empty lines, or by the zeros that some disks leave."""
+    coded(FakeBackend(model), state=state)
+    *whole, last = state.read_bytes().splitlines(keepends=True)
+    for rest in (
+        last[:-9],
+        last[:-9] + b"\n",
+        last[:40] + b"\n\n \n",
+        b"\0" * 512,
+        last[:9] + b"\0",
+    ):
+        state.write_bytes(b"".join(whole) + rest)
+        backend = FakeBackend(model)
+        coded(backend, state=state)
+        assert len(backend.calls) == 1
+        assert state.read_bytes().startswith(b"".join(whole) + b'{"unit":"c7","codes"')
+        assert len(state.read_bytes().splitlines()) == len(whole) + 1
+
+
+def test_empty_lines_are_passed_over(state: Path) -> None:
+    coded(FakeBackend(model), state=state)
+    state.write_bytes(state.read_bytes().replace(b"\n", b"\n\n  \r\n"))
+    assert len(coded(FakeBackend([]), state=state).results) == 14
+
+
+# Lines that cannot be used -----------------------------------------------------------------------
+
+
+def edited(state: Path, number: int, new: bytes | dict[str, Any]) -> None:
+    """Change line ``number``, as an editor or another program would: the whole line, or some of
+    its fields."""
+    lines = state.read_bytes().splitlines(keepends=True)
+    if isinstance(new, dict):
+        new = json.dumps(json.loads(lines[number - 1]) | new).encode() + b"\n"
+    lines[number - 1] = new
+    state.write_bytes(b"".join(lines))
+
+
+EDITED = "A stop can only cut off the last line, so something else has changed this file."
+
+
+def unusable(
+    *lines: str, more: int = 0, why: str = EDITED, way_out: str = "Put back a copy of it"
+) -> str:
+    count = len(lines) + more
+    return (
+        f"The state file run-state.jsonl cannot be used, because of {count} "
+        f"{'line' if count == 1 else 'lines'}:\n"
+        + "".join(f"- {line}\n" for line in lines)
+        + (f"- and {more} more.\n" if more else "")
+        + f"{why} Nothing was asked, and the file was left as it is. {way_out}, or delete the "
+        "lines named here: their texts are then asked again."
+    )
+
+
+@pytest.mark.parametrize(
+    ("new", "problem"),
+    [
+        (b'{"unit":"1","codes":{"sta\n', "is not complete JSON."),
+        (b"\xff\xfe\n", "is not complete JSON."),
+        (b"[]\n", "is not a line that code() writes."),
+        (b'"stance"\n', "is not a line that code() writes."),
+        ({"note": "mine"}, "is not a line that code() writes."),
+        ({"unit": True}, "is not a line that code() writes."),
+        ({"unit": 1.0}, "is not a line that code() writes."),
+        ({"responses": []}, "is not a line that code() writes."),
+        ({"responses": ["support"]}, "is not a line that code() writes."),
+        ({"unit": "c99"}, "is for a text or a variable that is not in this run."),
+        ({"codes": {}}, "is for a text or a variable that is not in this run."),
+        ({"codes": {"topic": None}}, "is for a text or a variable that is not in this run."),
+        ({"codes": {"stance": "support"}}, "has other codes than its answers give now."),
+        ({"codes": {"stance": None}}, "has other codes than its answers give now."),
+    ],
+)
+def test_a_line_that_cannot_be_used_is_refused_with_its_number(
+    state: Path, new: bytes | dict[str, Any], problem: str
+) -> None:
+    """Line 4 is for the text "1" and its stance."""
+    coded(FakeBackend(model), state=state)
+    edited(state, 4, new)
+    assert refused(state) == unusable(f"Line 4 {problem}")
+
+
+def test_a_line_with_an_answer_too_few_or_too_many_is_refused(state: Path) -> None:
+    coded(FakeBackend(model), state=state)
+    held = state.read_bytes()
+    first, second = json.loads(held.splitlines()[3])["responses"]
+    for answers in ([first], [second, second], [first, second, second]):
+        state.write_bytes(held)
+        edited(state, 4, {"responses": answers})
+        words = "Line 4 has other codes than its answers give now."
+        assert refused(state) == unusable(words)
+
+
+def test_a_field_that_looks_like_a_credential_is_refused_and_not_quoted(state: Path) -> None:
+    coded(FakeBackend(model), state=state)
+    (answer,) = json.loads(state.read_bytes().splitlines()[1])["responses"]
+    answer["parameters"]["extra_body"] = {"api_key": "a-made-up-key"}
+    edited(state, 2, {"responses": [answer]})
+    assert refused(state) == unusable("Line 2 is not a line that code() writes.")
+
+
+@pytest.mark.parametrize(
+    ("recipe", "number", "words"),
+    [
+        ("per_variable", 2, 'repeats line 2 (text 1, variable "stance").'),
+        ("per_variable", 7, 'repeats line 7 (the text "c3", variable "tone").'),
+        ("per_unit", 2, "repeats line 2 (text 1)."),
+        ("per_unit", 4, 'repeats line 4 (the text "c3").'),
+    ],
+)
+def test_a_repeated_line_is_refused(state: Path, recipe: str, number: int, words: str) -> None:
+    coded(FakeBackend(model), recipe, state=state)
+    lines = state.read_bytes().splitlines(keepends=True)
+    state.write_bytes(b"".join([*lines, lines[number - 1]]))
+    assert refused(state, None, recipe) == unusable(f"Line {len(lines) + 1} {words}")
+
+
+def test_many_lines_are_counted_and_ten_are_named(state: Path) -> None:
+    coded(FakeBackend(model), state=state)
+    for number in range(2, 15):
+        edited(state, number, b"{\n")
+    edited(state, 15, {"unit": "c99"})
+    named = [f"Line {number} is not complete JSON." for number in range(2, 12)]
+    assert refused(state) == unusable(*named, more=4)
+
+
+def test_without_the_lines_named_their_texts_are_asked_again(state: Path) -> None:
+    expected = coded(FakeBackend(model), state=state)
+    for number in (3, 9):
+        edited(state, number, b"{\n")
+    assert "- Line 3 is not complete JSON.\n- Line 9 is not complete JSON.\n" in refused(state)
+    edited(state, 9, b"")
+    edited(state, 3, b"")
+    backend = FakeBackend(model)
+    assert timeless(coded(backend, state=state)) == timeless(expected)
+    assert len(backend.calls) == 1 + 2  # the tone of text 1, and that of "c4", which asks twice
+
+
+def test_a_rule_whose_check_has_changed_is_noticed(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file holds a rule's sentence, not its check. Another check gives other codes for "c3",
+    which is against the lane and rude."""
+    monkeypatch.setattr(reliacode, "__version__", "0.1.0")
+    coded(FakeBackend(model), "per_unit", state=state)
+    back = "Go back to what the file was started with"
+    line = "Line 4 has other codes than its answers give now."
+    stricter = Rule(text=RULE.text, variables=RULE.variables, check=lambda codes: False)
+    lenient = Rule(text=RULE.text, variables=RULE.variables, check=lambda codes: True)
+    polite = Rule(
+        text=RULE.text, variables=RULE.variables, check=lambda codes: codes["tone"] == "polite"
+    )
+    assert refused(state, None, "per_unit", rules=[polite]) == unusable(
+        line, why="The check of a rule may have changed.", way_out=back
+    )
+    # Without any usable answer, "c4" and "c7" have the same codes under the stricter check: none.
+    assert "because of 5 lines" in refused(state, None, "per_unit", rules=[stricter])
+    assert "- Line 8 has other codes" in refused(state, None, "per_unit", rules=[lenient])
+    monkeypatch.setattr(reliacode, "__version__", "0.2.0")
+    assert refused(state, None, "per_unit", rules=[polite]) == unusable(
+        line,
+        why="The check of a rule may have changed, or the version of reliacode (0.1.0 in the file, "
+        "0.2.0 now).",
+        way_out=back,
+    )
+    # Damage is named first, since a stop explains neither.
+    edited(state, 3, b"{\n")
+    assert refused(state, None, "per_unit", rules=[polite]) == unusable(
+        "Line 3 is not complete JSON.",
+        line,
+        why=f"{EDITED} The check of a rule may have changed, or the version of reliacode (0.1.0 in "
+        "the file, 0.2.0 now).",
+    )
+
+
+def test_a_version_that_reads_answers_in_another_way_is_noticed(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(reliacode, "__version__", "0.1.0")
+    coded(FakeBackend(model), state=state)
+    monkeypatch.setattr(reliacode, "__version__", "0.2.0")
+    edited(state, 4, {"codes": {"stance": "support"}})
+    assert refused(state) == unusable(
+        "Line 4 has other codes than its answers give now.",
+        why="The version of reliacode has changed (0.1.0 in the file, 0.2.0 now).",
+        way_out="Go back to what the file was started with",
+    )
+
+
+def test_a_check_that_fails_on_an_answer_in_the_file_is_explained(state: Path) -> None:
+    coded(FakeBackend(model), "per_unit", state=state)
+    broken = Rule(text=RULE.text, variables=RULE.variables, check=lambda codes: codes["topic"])
+    assert "The check of rule 1" in refused(state, None, "per_unit", rules=[broken])
+
+
+# Two programs on one file ------------------------------------------------------------------------
+
+CHANGED = (
+    "The state file run-state.jsonl has changed since this run last wrote to it. Another program "
+    "may be using it, and only one can at a time. This run stopped and wrote nothing more to it. "
+    "Let the other program finish, or stop it, and make the same call again."
+)
+
+
+def test_a_second_program_on_the_file_stops_the_first(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(state.parent)
+    others = []
+
+    def answer(messages: list[dict[str, str]]) -> str:
+        if len(first.calls) == 5:  # another program makes the same call meanwhile
+            others.append(coded(FakeBackend(model), state=state.name))
+        return model(messages)
+
+    first = FakeBackend(answer)
+    with pytest.raises(RuntimeError) as caught:
+        coded(first, state=state.name)
+    assert str(caught.value) == CHANGED
+    assert len(first.calls) == 6  # the open text takes two calls, and then its line is refused
+    assert timeless(coded(FakeBackend([]), state=state.name)) == timeless(others[0])
+
+
+def test_a_file_that_is_gone_stops_the_run(state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(state.parent)
+
+    def answer(messages: list[dict[str, str]]) -> str:
+        if len(backend.calls) == 5:
+            state.unlink()
+        return model(messages)
+
+    backend = FakeBackend(answer)
+    with pytest.raises(RuntimeError) as caught:
+        coded(backend, state=state.name)
+    assert str(caught.value) == CHANGED
+    assert not state.exists()
+
+
+def test_a_line_that_another_program_ends_meanwhile_is_not_cut_off(state: Path) -> None:
+    """The other program had written half of its line when this one read the file."""
+    coded(FakeBackend(model), "per_unit", state=state)
+    held = state.read_bytes()
+    state.write_bytes(held[:-20])
+
+    def check(codes: dict[str, str]) -> bool:
+        state.write_bytes(held)
+        return RULE.check(codes)
+
+    slow = Rule(text=RULE.text, variables=RULE.variables, check=check)
+    with pytest.raises(RuntimeError, match="Another program may be using it"):
+        coded(FakeBackend([]), "per_unit", state=state, rules=[slow])
+    assert state.read_bytes() == held
+
+
+def test_a_run_that_goes_on_says_so_in_the_log(
+    state: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with pytest.raises(Stop):
+        coded(stopping(6), state=state)  # the text 1 is finished, and the stance of "1"
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="reliacode._state"):
+        coded(FakeBackend(model), state=state)
+    assert [record.getMessage() for record in caplog.records if "state" in record.name] == [
+        f"Going on with the state file {state}: 1 of the 7 texts are finished."
+    ]
