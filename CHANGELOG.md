@@ -283,6 +283,25 @@ All notable changes to this project are recorded here. The format follows
   - One command makes every figure again, without a model and without the internet:
     `uv run python examples/economic-news/figures.py`. Among them are the paper's own figures for
     crowd coders and students.
+- `code()` goes on after a stop:
+  - `state="run-state.jsonl"` keeps every finished answer in a file as soon as it is there. The same
+    call with the same file asks only for what is missing. The result is that of a run without a
+    stop, apart from the times. A finished file gives the run back without a call. Without `state`,
+    nothing changes.
+  - The file holds the ids of the texts, the codes, the model's raw answers and the records of the
+    calls. It never holds a text or the key, but an answer can quote a text.
+  - A file from another run is refused, and the message names what differs: the codebook, the texts
+    or their ids, the variables, the recipe, the rules, the attempts, the prompt, or a setting of
+    the backend that can change an answer.
+  - A last line that a stop cut off is dropped, and its text is asked again. A broken line anywhere
+    else is refused, with its number. So is a line whose codes are no longer those that its answers
+    give, for example because the check of a rule has changed.
+  - Only one program can use a state file at a time. A run stops when another one has written to its
+    file.
+  - With a state file, a `BackendError` or a `BudgetError` also says how many texts are finished,
+    where their answers are, and that the same call goes on.
+  - `code()` and `code_in_batches()` refuse each other's state files, which hold different things.
+  - The guide on backends has a section on long runs, with what to know before one starts.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

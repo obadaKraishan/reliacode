@@ -20,6 +20,7 @@ a second try, the JSON Schema of the answer, and the version of the recipe.
 import hashlib
 import json
 import logging
+import os
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
@@ -27,7 +28,8 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from reliacode.backends import Backend, RequestParameters, Response, utc_now
+from reliacode._state import StateFile
+from reliacode.backends import Backend, BackendError, RequestParameters, Response, utc_now
 from reliacode.codebook import Codebook, Variable
 from reliacode.errors import describe
 from reliacode.ledger import BudgetError, Ledger, LedgerEntry, Outcome
@@ -681,6 +683,7 @@ def code(
     ledger: Ledger | None = None,
     recipe: Recipe = "per_variable",
     rules: Sequence[Rule] | None = None,
+    state: str | os.PathLike[str] | None = None,
 ) -> CodingRun:
     """Code every text for every variable of the codebook (or the ones named) with ``backend``.
 
@@ -716,16 +719,25 @@ def code(
             call per text, for all the variables together).
         rules: rules across variables, as a list of :class:`Rule`, for ``recipe="per_unit"``
             only. Each names only variables that are coded.
+        state: a file that keeps every finished answer, such as ``"run-state.jsonl"``. After a
+            stop, the same call with the same file asks only for what is missing. It is created
+            if it does not exist. Give each run its own. It never holds a text or the key, but
+            the model's answers are in it, and an answer can quote a text. Without one, the
+            finished answers are lost when a run stops.
 
     Raises:
         BackendError: the backend could not answer, for example because no server is running.
-            The run stops there, since the requests that follow would fail the same way.
+            The run stops there, since the requests that follow would fail the same way. With a
+            ``state`` file, the message says how many texts are finished and how to go on.
         BudgetError: the ledger's budget refused a call. The run stops before that call, and
             the error's ``run`` holds the results finished before the stop. A cost limit for
             a model with no price is refused before the first call, with no ``run``.
-        TypeError, ValueError: ``texts``, ``variables``, ``attempts``, ``ledger``, ``recipe``
-            or ``rules`` are not as described, or a rule's check fails or does not return True
-            or False.
+        TypeError, ValueError: ``texts``, ``variables``, ``attempts``, ``ledger``, ``recipe``,
+            ``rules`` or ``state`` are not as described, or a rule's check fails or does not
+            return True or False. A state file from another run is refused with a list of what
+            differs, and one with a broken line with the number of the line.
+        FileNotFoundError: the folder for the state file does not exist.
+        RuntimeError: another program has written to the state file during the run.
 
     Example:
         A backend with two scripted answers stands in for the model:
@@ -756,16 +768,30 @@ def code(
         backend=backend,
     )
     started = utc_now()
+    saved = None
+    if state is not None:
+        saved = StateFile.open(state, plan, codebook, backend, started)
+        started = saved.started_at
     results: list[CodingResult] = []
     try:
         for task in plan.tasks(codebook):
-            while not task.done:
-                task.take(_ask(backend, task.messages, task.work, task.text, task.ask))
-            results.extend(task.results())
-    except BudgetError as error:
-        error.run = plan.run(codebook, results, started)
+            finished = None if saved is None else saved.results_of(task)
+            if finished is None:
+                while not task.done:
+                    task.take(_ask(backend, task.messages, task.work, task.text, task.ask))
+                finished = task.results()
+                if saved is not None:
+                    saved.add(task, finished)
+            results.extend(finished)
+    except (BackendError, BudgetError) as error:
+        if isinstance(error, BudgetError):
+            run = plan.run(codebook, results, started)
+            error.run = run if saved is None else saved.dated(run)
+        if saved is not None:
+            saved.explain(error)
         raise
-    return plan.run(codebook, results, started)
+    run = plan.run(codebook, results, started)
+    return run if saved is None else saved.dated(run)
 
 
 class _Plan(NamedTuple):

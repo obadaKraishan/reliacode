@@ -26,6 +26,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from reliacode._state import beginning_of, state_path
 from reliacode.anthropic_backend import _BATCH_ID, AnthropicBackend, _results_gone
 from reliacode.backends import BackendError, utc_now
 from reliacode.codebook import Codebook
@@ -274,7 +275,7 @@ def code_in_batches(
             raise TypeError(f"{name} should be True or False.")
     if not callable(report):
         raise TypeError("report should be a function that takes a line of text, such as print.")
-    path = _state_path(state)
+    path = state_path(state, "run-state.json")
     tasks = list(plan.tasks(codebook))
     saved = _State.open(path, _fingerprint(plan, backend))
     runner = _Runner(plan, backend, saved, tasks, float(poll_every), report)
@@ -309,6 +310,7 @@ class _State:
             opened = cls(path, fingerprint, {})
             opened.save()
             return opened
+        beginning_of(path, "code_in_batches()")  # refuses a state file of code()
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError):
@@ -852,20 +854,6 @@ def _fingerprint(plan: _Plan, backend: AnthropicBackend) -> str:
     }
     blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()
-
-
-def _state_path(state: object) -> Path:
-    if (isinstance(state, str) and state.strip()) or isinstance(state, os.PathLike):
-        path = Path(state)
-    else:
-        raise TypeError('state should be a file name, such as "run-state.json".')
-    if path.is_dir():
-        raise ValueError(f"The state path {path} is a folder. Give a file name inside it.")
-    if not path.parent.is_dir():
-        raise FileNotFoundError(
-            f"The folder for the state file does not exist: {path.parent}. Create it first."
-        )
-    return path
 
 
 def _now() -> str:

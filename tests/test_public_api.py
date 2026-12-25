@@ -173,7 +173,7 @@ def test_every_backend_and_ledger_name_is_exported(name: str) -> None:
     assert hasattr(reliacode, name)
 
 
-def test_code_keeps_its_parameters_and_adds_the_ledger_at_the_end() -> None:
+def test_code_keeps_its_parameters_and_adds_new_ones_at_the_end() -> None:
     assert parameters(code) == [
         ("codebook", "POSITIONAL_OR_KEYWORD", EMPTY),
         ("texts", "POSITIONAL_OR_KEYWORD", EMPTY),
@@ -183,6 +183,7 @@ def test_code_keeps_its_parameters_and_adds_the_ledger_at_the_end() -> None:
         ("ledger", "KEYWORD_ONLY", None),
         ("recipe", "KEYWORD_ONLY", "per_variable"),
         ("rules", "KEYWORD_ONLY", None),
+        ("state", "KEYWORD_ONLY", None),
     ]
 
 

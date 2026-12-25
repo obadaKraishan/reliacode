@@ -1,12 +1,13 @@
-"""The examples in docs/backends.md for request fields and one call per unit run, and print what
-the page says they print. The HTTP example answers from a mock server: no request leaves the
-test."""
+"""The examples in docs/backends.md for request fields, one call per unit and a run that goes on
+after a stop run, and print what the page says they print. The HTTP example answers from a mock
+server: no request leaves the test."""
 
 import contextlib
 import io
 import itertools
 import json
 import re
+import shutil
 import textwrap
 from pathlib import Path
 
@@ -31,7 +32,7 @@ def block_with(marker: str) -> str:
 
 
 @pytest.fixture
-def mock_server(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+def mock_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict]:
     """Every httpx client answers from an invented server; the request bodies are kept."""
     bodies: list[dict] = []
 
@@ -54,7 +55,8 @@ def mock_server(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         return real_client(transport=httpx.MockTransport(answer), timeout=timeout)
 
     monkeypatch.setattr(httpx, "Client", client)
-    monkeypatch.chdir(ROOT)
+    shutil.copytree(ROOT / "examples", tmp_path / "examples")
+    monkeypatch.chdir(tmp_path)  # an example writes run-state.jsonl here
     return bodies
 
 
@@ -69,13 +71,17 @@ def test_each_example_prints_what_the_page_shows(mock_server: list[dict]) -> Non
             exec(compile(body, "docs/backends.md", "exec"), namespace)
         assert printed.getvalue() == shown
         checked += 1
-    assert checked == 3
+    assert checked == 6
     # The request-fields example sent no temperature, and the reasoning effort as given.
     assert len(mock_server) == 2
     for body in mock_server:
         assert "temperature" not in body
         assert body["reasoning_effort"] == "low"
         assert body["model"] == "openai/gpt-oss-120b"
+    # As the page says, the state file has the ids and no text.
+    state = Path("run-state.jsonl").read_text(encoding="utf-8")
+    for unit, text in namespace["comments"].items():
+        assert f'"unit":"{unit}"' in state and text not in state
 
 
 def test_the_anthropic_backend_on_the_page_is_valid_and_sends_nothing_when_made() -> None:

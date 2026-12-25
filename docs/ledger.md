@@ -257,6 +257,10 @@ except BudgetError as stop:
     run = stop.run  # the results finished before the stop
 ```
 
+If you may raise the limit later, give the run
+[a state file](backends.md#long-runs-going-on-after-a-stop) from the start. The same call then goes on
+with the new limit and pays for no finished answer again.
+
 A limit that could not be kept is refused instead of being ignored:
 
 - A cost limit needs a price table.

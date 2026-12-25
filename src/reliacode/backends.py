@@ -545,6 +545,18 @@ class OpenAICompatibleBackend:
         """A copy of the extra request fields sent with every request."""
         return json.loads(self._extra_body)
 
+    def _settings(self) -> dict[str, Any]:
+        """Every setting that changes what a request asks, for telling runs apart."""
+        return {
+            "base_url": self.base_url,
+            "model": self.model,
+            "temperature": self.temperature,
+            "seed": self.seed,
+            "max_tokens": self.max_tokens,
+            "structured_output": self.structured_output,
+            "extra_body": self.extra_body,
+        }
+
     def complete(
         self, messages: Sequence[Message], *, json_schema: Mapping[str, Any] | None = None
     ) -> Response:

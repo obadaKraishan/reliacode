@@ -401,7 +401,8 @@ so. Other refusals are not tried again, because a second try would get the same 
 A `BackendError` says what went wrong, where, and what to try. Its `reason` names the kind of
 problem, for code that handles some problems differently, and `status` holds the server's HTTP
 status code when there was one. A `BackendError` stops `code()`, because the requests that
-follow would fail the same way.
+follow would fail the same way. The answers from before the stop are kept only if the run has
+[a state file](#long-runs-going-on-after-a-stop).
 
 | `reason` | What happened | What to try |
 |---|---|---|
@@ -421,6 +422,103 @@ follow would fail the same way.
 | `batch_unconfirmed` | The answer to a batch's creation was lost | Check the Console's Batches page, then use `adopt_batch` or `resubmit_unconfirmed` |
 | `batch_not_found` | The API has no batch with that id | Check the id, and that the key is from the workspace that made the batch |
 | `batch_results_gone` | A batch's results are no longer kept (29 days) | The ledger keeps its lines; use the run you saved |
+
+## Long runs: going on after a stop
+
+A model on your own computer can need hours for a few thousand texts. `code()` keeps the answers in
+memory, so a run that stops halfway loses them. With a state file, each finished answer is on the
+disk before the next question is asked. Here a `FakeBackend` stands in for a server that goes away
+during the third comment:
+
+```python
+from reliacode import BackendError, FakeBackend, code, load_codebook
+
+codebook = load_codebook("examples/codebooks/incivility.yaml")
+comments = {
+    "c1": "Thanks for the clear summary of the budget vote.",
+    "c2": "Only a clown would vote for this mayor.",
+    "c3": "You are all liars, and you know it.",
+}
+gone = BackendError("Nothing answers at http://localhost:11434/v1.", reason="no_server")
+backend = FakeBackend(['{"code": "none"}', '{"code": "strong"}', gone])
+try:
+    run = code(
+        codebook,
+        comments,
+        backend=backend,
+        variables="severity",
+        state="run-state.jsonl",
+    )
+except BackendError as error:
+    print(error)
+```
+
+```text
+Nothing answers at http://localhost:11434/v1.
+2 of the 3 texts are finished, and their answers are in run-state.jsonl. Once the problem is solved, make the same call again: it asks only for the rest.
+```
+
+When the server is back, the same call goes on, and one answer is enough:
+
+```python
+backend = FakeBackend(['{"code": "mild"}'])
+run = code(
+    codebook,
+    comments,
+    backend=backend,
+    variables="severity",
+    state="run-state.jsonl",
+)
+print(len(backend.calls), [row["severity"] for row in run.table()])
+```
+
+```text
+1 ['none', 'strong', 'mild']
+```
+
+The result is that of a run without a stop, in the order of your texts. Only the times differ: the
+run began at its first start, so its length includes the pause. This works after any stop, such as
+Ctrl+C or a restart of the computer. Once every text is finished, the same call gives the whole run
+back without asking the model.
+
+To see how far a run is, count the lines of its file in a second Python. The first line describes
+the run. Each line after it is one finished text and variable, or one finished text with one call
+per text:
+
+```python
+with open("run-state.jsonl", encoding="utf-8") as file:
+    print(sum(1 for _ in file) - 1, "answers are finished")
+```
+
+```text
+3 answers are finished
+```
+
+What to know before a long run:
+
+- **Give the same ledger again**, if you keep one, so that it holds every call of the run. A text
+  that was open at the stop is asked from the start. If the model had answered it once already, the
+  ledger has that call too, because it was made.
+- **Give each run a file of its own, and use it in one program at a time.** A run stops when another
+  program has written to its file.
+- **Keep the file where you keep the run.** It never holds a text or your key. It has the ids, the
+  codes and the model's answers, and an answer can quote a text (see
+  [Privacy](privacy.md#what-the-files-keep)).
+- **Change nothing that can change an answer.** The file belongs to one codebook, one set of texts
+  and ids, and one choice of variables, recipe, rules, attempts and backend settings. When one of
+  them differs, the call is refused before anything is asked, and the message names the difference.
+  The timeout, the number of retries and the variable that holds the key can change.
+- **Some changes cannot be seen.** Do not update the model between two starts, because its name stays
+  the same. Of a backend of your own, only the name of its class is compared, and the settings that
+  have the same names as in `OpenAICompatibleBackend` or `AnthropicBackend`. The code of a rule's
+  check is not compared, but every answer in the file is checked with it again. A line whose codes
+  would now differ is refused.
+- **A text that the server always refuses stops the run each time**, for example a text that is too
+  long. Raise the server's limit. Or leave the text out and start with a new file, because without
+  it this is another run.
+
+`code_in_batches()` has [a state file of its own kind](#batches-code_in_batches), and each of the two
+functions refuses the other's.
 
 ## Testing your own code
 
