@@ -1158,6 +1158,68 @@ def test_counts_for_many_variables_are_given_as_a_range() -> None:
     assert five.startswith('The share of each code of "V0", "V1", "V2", "V3" and "V4" among the 60')
 
 
+def shares_of_a_run(codebook: Codebook, coded: list[int], units: int, estimates: object) -> str:
+    """The start of the paragraph on the prevalence, beside a run of so many units, of which so
+    many have a usable code for each variable in turn."""
+    answers = [
+        json.dumps({f"v{number}": "a" if unit < some else "x" for number, some in enumerate(coded)})
+        for unit in range(units)
+    ]
+    texts = {str(unit): "An invented comment." for unit in range(1, units + 1)}
+    run = small(answers, codebook, texts=texts, attempts=1)
+    text = paragraph_of(-1, codebook, run=run, prevalence=estimates)
+    return text.partition(" was estimated by prediction-powered inference")[0]
+
+
+def test_shares_for_fewer_units_than_the_run_coded() -> None:
+    one, two, six = many_variables(1), many_variables(2), many_variables(6)
+    assert shares_of_a_run(one, [6322], 6322, estimated(one, population=6038)) == (
+        'The share of each code of "V0" among 6,038 of the 6,322 comments the model coded'
+    )
+    assert shares_of_a_run(two, [70, 70], 70, estimated(two)) == (
+        'The share of each code of "V0" and "V1" among 60 of the 70 comments the model coded'
+    )
+    fewer = {"v0": {"model": {50: None, 51: None}}}
+    assert shares_of_a_run(two, [70, 60], 70, estimated(two, values=fewer)) == (
+        'The share of each code of "V0" and "V1" among comments the model coded (58 of the 70 for '
+        '"V0" and all 60 for "V1")'
+    )
+    fewer = {f"v{n}": {"model": dict.fromkeys(range(60, 60 - n, -1))} for n in range(6)}
+    assert shares_of_a_run(six, [70] * 6, 70, estimated(six, values=fewer)) == (
+        "The share of each code of 6 variables among comments the model coded (55 to 60 of the 70, "
+        "depending on the variable)"
+    )
+    assert shares_of_a_run(six, [68, 69, 70, 70, 70, 70], 70, estimated(six)) == (
+        "The share of each code of 6 variables among comments the model coded (60 of the 68 to 70, "
+        "depending on the variable)"
+    )
+
+
+def test_shares_for_every_unit_that_the_run_coded_need_no_second_number() -> None:
+    one, two = many_variables(1), many_variables(2)
+    all_of_them = 'The share of each code of "V0" among the 60 comments the model coded'
+    # The model gave no usable code for 10 of the 70 comments.
+    for units in (60, 70):
+        assert shares_of_a_run(one, [60], units, estimated(one)) == all_of_them
+    fewer = {"v0": {"model": {59: None, 60: None}}}
+    assert shares_of_a_run(two, [58, 60], 60, estimated(two, values=fewer)) == (
+        'The share of each code of "V0" and "V1" among the comments the model coded (58 for "V0" '
+        'and 60 for "V1")'
+    )
+
+
+def test_shares_from_the_codes_of_another_model_are_not_compared_with_the_run() -> None:
+    one, two = many_variables(1), many_variables(2)
+    (ours,) = estimated(one).variables
+    other = ours.model_copy(update={"model": "another"})
+    assert " among 60 of the 70 comments" in shares_of_a_run(one, [70], 70, ours)
+    assert " among the 60 comments" in shares_of_a_run(one, [70], 70, other)
+    # A variable that the run was not asked for.
+    (_, second) = estimated(two).variables
+    run = small(['{"v0": "a"}'] * 70, two, texts=["A comment."] * 70, variables=["v0"])
+    assert "among the 60 comments the" in paragraph_of(-1, two, run=run, prevalence=second)
+
+
 def test_strata_that_differ_by_variable() -> None:
     # The model gave the second variable no code in the third stratum, which it then lacks.
     strata = {str(n): "abc"[(n - 1) // 10 % 3] for n in range(1, 61)}

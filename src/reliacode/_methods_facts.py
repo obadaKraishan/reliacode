@@ -404,6 +404,11 @@ class Coding:
         return Counter(each.variable for each in self.run.missing())
 
     @cached_property
+    def coded(self) -> Counter[str]:
+        """For each variable, how many units have a usable code."""
+        return self.codes - self.missing
+
+    @cached_property
     def asked_again(self) -> int:
         """The requests whose first answer could not be used, so that the model was asked again."""
         return sum(1 for answers in self.requests if len(answers) > 1)
