@@ -1,0 +1,192 @@
+"""What reliacode writes survives a loss of power: every line and every state file waits until the
+drive has it, before the next request goes out.
+
+No test cuts the power. A stand-in for the drive keeps only what was waited for, and that is what a
+loss of power would leave."""
+
+import errno
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from reliacode import FakeBackend, _disk
+from state_case import CALLS, RECIPES, coded, model
+
+#: This system's own calls, which conftest.py turns off for the tests.
+FCNTL, FSYNC = _disk.fcntl, os.fsync
+
+
+class Drive:
+    """A stand-in for a drive. It has each file as it was at the last wait for that file, and the
+    names in the folder as they were at the last wait for the folder."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.waits: list[str] = []
+        self._data: dict[int, bytes] = {}
+        self._names: dict[str, int] = {}
+
+    def wait(self, handle: int) -> None:
+        number = os.fstat(handle).st_ino
+        files = {path.stat().st_ino: path for path in self.folder.iterdir()}
+        if number in files:
+            self._data[number] = files[number].read_bytes()
+            self.waits.append(files[number].name)
+        else:
+            assert number == self.folder.stat().st_ino
+            self._names = {path.name: number for number, path in files.items()}
+            self._data = {number: self._data[number] for number in files if number in self._data}
+            self.waits.append("the folder")
+
+    def left(self) -> dict[str, bytes]:
+        """What a loss of power would leave now. A file that nobody waited for is empty."""
+        return {name: self._data.get(number, b"") for name, number in self._names.items()}
+
+    def has_everything(self) -> bool:
+        return self.left() == {path.name: path.read_bytes() for path in self.folder.iterdir()}
+
+
+@pytest.fixture
+def drive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Drive:
+    if sys.platform == "win32":
+        pytest.skip("Windows does not let a program open a folder")
+    stand_in = Drive(tmp_path)
+    monkeypatch.setattr(_disk, "wait_for_drive", stand_in.wait)
+    return stand_in
+
+
+# The state file of code() ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("recipe", RECIPES)
+def test_at_every_request_the_drive_has_the_finished_texts(
+    recipe: str, tmp_path: Path, drive: Drive
+) -> None:
+    def answer(messages: list[dict[str, str]]) -> str:
+        assert drive.has_everything()
+        return model(messages)
+
+    state = tmp_path / "run-state.jsonl"
+    backend = FakeBackend(answer)
+    coded(backend, recipe, state=state)
+    assert len(backend.calls) == CALLS[recipe]
+    assert drive.has_everything()
+    finished = state.read_bytes().count(b"\n") - 1
+    assert drive.waits == [
+        "run-state.jsonl.partial",  # the first line, before the file gets its name
+        "the folder",
+        *["run-state.jsonl"] * finished,
+    ]
+
+
+def test_a_mended_last_line_waits_too(tmp_path: Path, drive: Drive) -> None:
+    state = tmp_path / "run-state.jsonl"
+    coded(FakeBackend(model), state=state)
+    state.write_bytes(state.read_bytes()[:-9])
+
+    def answer(messages: list[dict[str, str]]) -> str:
+        assert drive.has_everything()
+        return model(messages)
+
+    coded(FakeBackend(answer), state=state)
+    assert drive.has_everything()
+
+
+# How to wait -------------------------------------------------------------------------------------
+
+FULL_SYNC = 51
+
+
+def said(number: int | None) -> None:
+    if number is not None:
+        raise OSError(number, os.strerror(number))
+
+
+def waits(
+    monkeypatch: pytest.MonkeyPatch, mac_says: object = None, fsync_says: int | None = None
+) -> list[str]:
+    """The calls that ``wait_for_drive`` makes for the handle 7, on a stand-in for a system.
+    ``mac_says`` is how a Mac's drive answers, or the name of another system."""
+    made: list[str] = []
+
+    def full_sync(handle: int, request: int) -> None:
+        assert (handle, request) == (7, FULL_SYNC)
+        made.append("F_FULLFSYNC")
+        said(mac_says)  # type: ignore[arg-type]
+
+    def fsync(handle: int) -> None:
+        assert handle == 7
+        made.append("fsync")
+        said(fsync_says)
+
+    systems = {"linux": SimpleNamespace(fcntl=full_sync), "windows": None}
+    mac = SimpleNamespace(fcntl=full_sync, F_FULLFSYNC=FULL_SYNC)
+    with monkeypatch.context() as patch:
+        patch.setattr(_disk, "fcntl", systems.get(mac_says, mac))  # type: ignore[call-overload]
+        patch.setattr(os, "fsync", fsync)
+        try:
+            _disk.wait_for_drive(7)
+        except OSError as error:
+            made.append(errno.errorcode[error.errno])
+    return made
+
+
+def test_a_mac_asks_the_drive_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert waits(monkeypatch) == ["F_FULLFSYNC"]
+
+
+@pytest.mark.parametrize("answer", [errno.ENOTSUP, errno.ENOTTY, errno.EINVAL, errno.ENODEV])
+def test_a_drive_that_does_not_know_the_request_gets_the_usual_one(
+    answer: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert waits(monkeypatch, answer) == ["F_FULLFSYNC", "fsync"]
+
+
+@pytest.mark.parametrize("system", ["linux", "windows"])
+def test_other_systems_use_fsync(system: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert waits(monkeypatch, system) == ["fsync"]
+
+
+@pytest.mark.parametrize("failure", [errno.EIO, errno.ENOSPC, errno.EDQUOT])
+def test_a_drive_that_could_not_write_is_never_passed_over(
+    failure: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = errno.errorcode[failure]
+    assert waits(monkeypatch, failure) == ["F_FULLFSYNC", name]
+    assert waits(monkeypatch, errno.ENOTSUP, failure) == ["F_FULLFSYNC", "fsync", name]
+    assert waits(monkeypatch, "linux", failure) == ["fsync", name]
+
+
+def test_what_no_system_can_wait_for_does_not_stop_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Such as /dev/null on Linux, or a folder on some network drives."""
+    assert waits(monkeypatch, "linux", errno.EINVAL) == ["fsync"]
+    assert waits(monkeypatch, errno.ENOTSUP, errno.ENOTSUP) == ["F_FULLFSYNC", "fsync"]
+
+
+def test_a_folder_that_cannot_be_opened_does_not_stop_a_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As on Windows, which opens no folder."""
+
+    def refused(path: object, flags: int) -> int:
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(os, "open", refused)
+    _disk.wait_for_name(tmp_path / "run-state.json")
+
+
+def test_the_real_calls_of_this_system_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_disk, "fcntl", FCNTL)
+    monkeypatch.setattr(os, "fsync", FSYNC)
+    path = tmp_path / "run-state.json"
+    for content in (b"the first\n", b"the second, which takes its place\n"):
+        _disk.write_whole(path, content)
+        assert path.read_bytes() == content
+        assert list(tmp_path.iterdir()) == [path]
+    if sys.platform == "darwin":
+        assert FCNTL.F_FULLFSYNC == FULL_SYNC

@@ -31,6 +31,7 @@ from pydantic import (
     field_validator,
 )
 
+from reliacode import _disk
 from reliacode.anthropic_backend import AnthropicBackend
 from reliacode.backends import (
     CredentialFieldError,
@@ -364,7 +365,7 @@ class StateFile:
         beginning = beginning_of(path, "code()")
         if not beginning:
             line = _as_line(first)
-            _write_whole(path, line)
+            _disk.write_whole(path, line)
             return cls(path, first, plan, len(line))
         if _MARKS["code()"] not in beginning:
             raise _not_a_state_file(path)
@@ -453,7 +454,7 @@ class StateFile:
             file.seek(end)
             file.write(line_end)
             file.flush()
-            os.fsync(file.fileno())
+            _disk.wait_for_drive(file.fileno())
         self._size = end + len(line_end)
 
     def _check_unchanged(self) -> None:
@@ -490,7 +491,7 @@ class StateFile:
         with self.path.open("ab") as file:
             file.write(line)
             file.flush()
-            os.fsync(file.fileno())
+            _disk.wait_for_drive(file.fileno())
         self._size += len(line)
         self._finished[task.unit, task.work.label] = results
         self._added = True
@@ -580,13 +581,3 @@ def _not_a_state_file(path: Path) -> ValueError:
         f"The file {path} is not a state file that this version of code() can read. It was left "
         "as it is. Give the run another file name, or check the path."
     )
-
-
-def _write_whole(path: Path, content: bytes) -> None:
-    """Write a file in full, by way of a file beside it, so that it is never half written."""
-    partial = path.with_name(path.name + ".partial")
-    with partial.open("wb") as file:
-        file.write(content)
-        file.flush()
-        os.fsync(file.fileno())
-    os.replace(partial, path)

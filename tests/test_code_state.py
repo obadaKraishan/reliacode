@@ -3,7 +3,6 @@ the result is that of a run without a stop, apart from the times."""
 
 import json
 import logging
-import os
 import secrets
 from pathlib import Path
 
@@ -281,10 +280,7 @@ def test_without_a_state_file_an_error_is_as_it_was() -> None:
 
 
 @pytest.mark.parametrize("recipe", RECIPES)
-def test_a_run_goes_on_from_a_file_cut_at_any_byte(
-    recipe: str, state: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(os, "fsync", lambda descriptor: None)  # some thousand files, for speed
+def test_a_run_goes_on_from_a_file_cut_at_any_byte(recipe: str, state: Path) -> None:
     texts = {unit: TEXTS[unit] for unit in ("شارع", 1)}
     settings = {"texts": texts} if recipe == "per_unit" else {"texts": texts, "variables": "tone"}
     expected = timeless(coded(FakeBackend(model), recipe, state=state, **settings))
