@@ -1,0 +1,309 @@
+{
+ "reliacode_version": "0.1.0.dev0",
+ "figures": {
+  "published": {
+   "One crowd coder": {
+    "headlines": 284,
+    "agreement": 0.719014,
+    "alpha": 0.752493
+   },
+   "Vote of three crowd coders": {
+    "headlines": 284,
+    "agreement": 0.768662,
+    "alpha": 0.807326
+   },
+   "Vote of five crowd coders": {
+    "headlines": 284,
+    "agreement": 0.767606,
+    "alpha": 0.813521
+   },
+   "One student": {
+    "headlines": 280,
+    "agreement": 0.817857,
+    "alpha": 0.815773
+   },
+   "Vote of three students": {
+    "headlines": 107,
+    "agreement": 0.878505,
+    "alpha": 0.90045
+   }
+  },
+  "reliability_sample": {
+   "headlines": 154,
+   "codes": 760,
+   "alpha": 0.794787,
+   "low": 0.731834,
+   "high": 0.84458
+  },
+  "one_student_on_average": {
+   "draws": 1000,
+   "headlines": 280,
+   "agreement": 0.787407,
+   "alpha": 0.796701,
+   "lowest_alpha": 0.76265,
+   "highest_alpha": 0.827048
+  },
+  "models": {
+   "granite4:3b": {
+    "against_the_agreed_tone": {
+     "headlines": 284,
+     "agreement": 0.707746,
+     "alpha": 0.614392,
+     "low": 0.517197,
+     "high": 0.701687
+    },
+    "table": {
+     "negative": {
+      "negative": 80,
+      "neutral": 14,
+      "positive": 5
+     },
+     "neutral": {
+      "negative": 29,
+      "neutral": 79,
+      "positive": 4
+     },
+     "positive": {
+      "negative": 9,
+      "neutral": 22,
+      "positive": 42
+     }
+    },
+    "shares": {
+     "negative": {
+      "all_human_codes": 0.326598,
+      "the_300_alone": {
+       "share": 0.293333,
+       "low": 0.241727,
+       "high": 0.344939
+      },
+      "model_alone": 0.411395,
+      "ppi": {
+       "share": 0.302759,
+       "low": 0.256043,
+       "high": 0.349474
+      },
+      "weight": 0.381165,
+      "worth_human_codes": 366.09948
+     },
+     "neutral": {
+      "all_human_codes": 0.442696,
+      "the_300_alone": {
+       "share": 0.486667,
+       "low": 0.430013,
+       "high": 0.54332
+      },
+      "model_alone": 0.393177,
+      "ppi": {
+       "share": 0.470411,
+       "low": 0.4167,
+       "high": 0.524121
+      },
+      "weight": 0.324099,
+      "worth_human_codes": 333.77901
+     },
+     "positive": {
+      "all_human_codes": 0.230706,
+      "the_300_alone": {
+       "share": 0.22,
+       "low": 0.173046,
+       "high": 0.266954
+      },
+      "model_alone": 0.195429,
+      "ppi": {
+       "share": 0.233282,
+       "low": 0.193618,
+       "high": 0.272945
+      },
+      "weight": 0.522309,
+      "worth_human_codes": 420.4164
+     }
+    },
+    "other_samples": {
+     "samples": 1000,
+     "tones": {
+      "negative": {
+       "alone_holds": 0.951,
+       "alone_width": 0.106172,
+       "ppi_holds": 0.948,
+       "ppi_width": 0.095092
+      },
+      "neutral": {
+       "alone_holds": 0.962,
+       "alone_width": 0.112414,
+       "ppi_holds": 0.959,
+       "ppi_width": 0.107499
+      },
+      "positive": {
+       "alone_holds": 0.953,
+       "alone_width": 0.095191,
+       "ppi_holds": 0.952,
+       "ppi_width": 0.082253
+      }
+     },
+     "first_20": {
+      "negative": {
+       "alone_holds": 20,
+       "alone_width": 2.126125,
+       "ppi_holds": 20,
+       "ppi_width": 1.890647
+      },
+      "neutral": {
+       "alone_holds": 20,
+       "alone_width": 2.248735,
+       "ppi_holds": 20,
+       "ppi_width": 2.149537
+      },
+      "positive": {
+       "alone_holds": 20,
+       "alone_width": 1.90934,
+       "ppi_holds": 20,
+       "ppi_width": 1.65482
+      }
+     }
+    },
+    "calls": {
+     "headlines": 6322,
+     "calls": 6322,
+     "asked_again": 0,
+     "without_a_code": 0,
+     "input_tokens": 4456643,
+     "input_tokens_from_cache": 4330805,
+     "output_tokens": 44254,
+     "cost": 0.0,
+     "minutes": 14.388147
+    }
+   },
+   "claude-haiku-5-5": {
+    "against_the_agreed_tone": {
+     "headlines": 284,
+     "agreement": 0.760563,
+     "alpha": 0.757787,
+     "low": 0.696441,
+     "high": 0.81376
+    },
+    "table": {
+     "negative": {
+      "negative": 64,
+      "neutral": 34,
+      "positive": 1
+     },
+     "neutral": {
+      "negative": 4,
+      "neutral": 102,
+      "positive": 6
+     },
+     "positive": {
+      "negative": 0,
+      "neutral": 23,
+      "positive": 50
+     }
+    },
+    "shares": {
+     "negative": {
+      "all_human_codes": 0.326598,
+      "the_300_alone": {
+       "share": 0.293333,
+       "low": 0.241727,
+       "high": 0.344939
+      },
+      "model_alone": 0.244121,
+      "ppi": {
+       "share": 0.315241,
+       "low": 0.269039,
+       "high": 0.361444
+      },
+      "weight": 0.431369,
+      "worth_human_codes": 374.273306
+     },
+     "neutral": {
+      "all_human_codes": 0.442696,
+      "the_300_alone": {
+       "share": 0.486667,
+       "low": 0.430013,
+       "high": 0.54332
+      },
+      "model_alone": 0.564757,
+      "ppi": {
+       "share": 0.458816,
+       "low": 0.406556,
+       "high": 0.511077
+      },
+      "weight": 0.370137,
+      "worth_human_codes": 352.555554
+     },
+     "positive": {
+      "all_human_codes": 0.230706,
+      "the_300_alone": {
+       "share": 0.22,
+       "low": 0.173046,
+       "high": 0.266954
+      },
+      "model_alone": 0.191123,
+      "ppi": {
+       "share": 0.235623,
+       "low": 0.19989,
+       "high": 0.271355
+      },
+      "weight": 0.638799,
+      "worth_human_codes": 518.00349
+     }
+    },
+    "other_samples": {
+     "samples": 1000,
+     "tones": {
+      "negative": {
+       "alone_holds": 0.951,
+       "alone_width": 0.106172,
+       "ppi_holds": 0.953,
+       "ppi_width": 0.087715
+      },
+      "neutral": {
+       "alone_holds": 0.962,
+       "alone_width": 0.112414,
+       "ppi_holds": 0.958,
+       "ppi_width": 0.100026
+      },
+      "positive": {
+       "alone_holds": 0.953,
+       "alone_width": 0.095191,
+       "ppi_holds": 0.948,
+       "ppi_width": 0.070644
+      }
+     },
+     "first_20": {
+      "negative": {
+       "alone_holds": 20,
+       "alone_width": 2.126125,
+       "ppi_holds": 20,
+       "ppi_width": 1.737261
+      },
+      "neutral": {
+       "alone_holds": 20,
+       "alone_width": 2.248735,
+       "ppi_holds": 20,
+       "ppi_width": 2.000216
+      },
+      "positive": {
+       "alone_holds": 20,
+       "alone_width": 1.90934,
+       "ppi_holds": 20,
+       "ppi_width": 1.439101
+      }
+     }
+    },
+    "calls": {
+     "headlines": 6322,
+     "calls": 6322,
+     "asked_again": 0,
+     "without_a_code": 0,
+     "input_tokens": 7596334,
+     "input_tokens_from_cache": 7377774,
+     "output_tokens": 544423,
+     "cost": 0.183923,
+     "minutes": 10.090498
+    }
+   }
+  }
+ }
+}
