@@ -20,9 +20,11 @@ from reliacode import (
     FakeBackend,
     Ledger,
     Rule,
+    methods_text,
 )
 from state_case import (
     CALLS,
+    CODEBOOK,
     RECIPES,
     RULE,
     TEXTS,
@@ -147,6 +149,45 @@ def test_the_answers_in_the_file_are_not_recorded_again(state: Path, tmp_path: P
     coded(FakeBackend(model), state=state, ledger=ledger)
     coded(FakeBackend([]), state=state, ledger=ledger)
     assert ledger.calls == CALLS["per_variable"]
+
+
+# The methods text --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("recipe", RECIPES)
+def test_a_stop_changes_no_word_of_the_methods_text(
+    recipe: str, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Apart from the calls: after a stop between two asks, the ledger holds one call more than the
+    run, and the text says so."""
+    monkeypatch.setattr(reliacode.backends, "utc_now", lambda: NOON)  # the text names the day
+    ledger = Ledger(tmp_path / "whole.jsonl")
+    run = coded(FakeBackend(model), recipe, ledger=ledger)
+    expected = methods_text(CODEBOOK, run=run)
+    whole = methods_text(CODEBOOK, run=run, ledger=ledger.summary())
+    calls = CALLS[recipe]
+    took = f"The test took {calls} calls."
+    assert took in whole.text_markdown
+    first = 3 if recipe == "per_variable" else 2  # the first call for the text "1", which takes two
+    for at in (first, first + 1):
+        state.unlink(missing_ok=True)
+        path = tmp_path / f"{at}.jsonl"
+        with pytest.raises(Stop):
+            coded(stopping(at), recipe, state=state, ledger=Ledger(path))
+        ledger = Ledger(path)
+        run = coded(FakeBackend(model), recipe, state=state, ledger=ledger)
+        assert methods_text(CODEBOOK, run=run) == expected
+        stopped = methods_text(CODEBOOK, run=run, ledger=ledger.summary())
+        if at == first:
+            assert stopped == whole
+        else:
+            assert stopped.text_markdown == whole.text_markdown.replace(
+                took, f"The test took {calls + 1} calls."
+            ).replace(
+                "\n\nNo agreement",
+                f" The ledger holds {calls + 1} answered calls and the run {calls} answers, so "
+                "these figures also cover calls outside the run.\n\nNo agreement",
+            )
 
 
 # What an error says ------------------------------------------------------------------------------
