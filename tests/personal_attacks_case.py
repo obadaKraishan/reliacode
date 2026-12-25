@@ -13,7 +13,7 @@ from study_scripts import STUDIES, scripts
 
 CASE = STUDIES / "personal-attacks"
 SCRIPTS = scripts(CASE)
-load, ask_models = SCRIPTS["load"], SCRIPTS["ask_models"]
+load, ask_models, figures = SCRIPTS["load"], SCRIPTS["ask_models"], SCRIPTS["figures"]
 
 NEITHER = '{"attack": "no_attack", "aggression": "none"}'
 
