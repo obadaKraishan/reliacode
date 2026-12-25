@@ -136,14 +136,19 @@ def no_server(request: httpx.Request) -> httpx.Response:
 # The program that is killed ----------------------------------------------------------------------
 
 
-def dying(function: Callable[..., Any], at: int) -> Callable[..., Any]:
-    """``function``, but call number ``at`` kills this process, and no line of Python runs after."""
+def dying(function: Callable[..., Any], at: int, *, after: bool = False) -> Callable[..., Any]:
+    """``function``, but call number ``at`` kills this process, and no line of Python runs after.
+    With ``after``, that call does its work first."""
     calls = itertools.count(1)
 
     def called(*args: Any, **settings: Any) -> Any:
-        if next(calls) == at:
+        last = next(calls) == at
+        if last and not after:
             os.kill(os.getpid(), signal.SIGKILL)
-        return function(*args, **settings)
+        result = function(*args, **settings)
+        if last:
+            os.kill(os.getpid(), signal.SIGKILL)
+        return result
 
     return called
 
@@ -167,14 +172,14 @@ def coded_and_killed(recipe: str, moment: str, folder: Path) -> None:
     asks = {"in the first ask": turn, "in the second ask": turn + 1}
     settings: dict[str, Any] = {}
     if moment == "before the file is there":
-        os.fsync = dying(os.fsync, 1)
+        os.replace = dying(os.replace, 1)
     elif moment == "in the check of the rule":  # its first answer never gets there
         check = dying(RULE.check, turn)
         settings["rules"] = [Rule(text=RULE.text, variables=RULE.variables, check=check)]
     elif moment == "before its line":
         StateFile.add = dying(StateFile.add, turn)  # type: ignore[method-assign]
     elif moment == "after its line":
-        os.fsync = dying(os.fsync, 1 + turn)
+        StateFile.add = dying(StateFile.add, turn, after=True)  # type: ignore[method-assign]
     coded(
         local(transport=logging_server(folder / "requests.jsonl", asks.get(moment, 0))),
         recipe,

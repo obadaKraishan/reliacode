@@ -1,10 +1,11 @@
+import os
 import socket
 from collections.abc import Iterator
 
 import pytest
 
 from helpers import MINIMAL, NetworkBlockedError, few_gold_in_notes
-from reliacode import prevalence
+from reliacode import _disk, prevalence
 
 
 def _blocked(*args: object, **kwargs: object) -> None:
@@ -17,6 +18,14 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect", _blocked)
     monkeypatch.setattr(socket.socket, "connect_ex", _blocked)
     monkeypatch.setattr(socket, "getaddrinfo", _blocked)
+
+
+@pytest.fixture(autouse=True)
+def _no_waiting_for_the_drive(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A wait takes a Mac some milliseconds, and the tests write thousands of lines. What waits for
+    the drive, and when, is in test_loss_of_power.py, which also tries the real calls."""
+    monkeypatch.setattr(_disk, "fcntl", None)
+    monkeypatch.setattr(os, "fsync", lambda handle: None)
 
 
 @pytest.fixture(scope="session", autouse=True)

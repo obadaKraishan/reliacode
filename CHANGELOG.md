@@ -344,6 +344,9 @@ All notable changes to this project are recorded here. The format follows
 - Every Python example in the README and in the guides can be pasted into Python's own prompt. Four
   of them had no empty line after an indented part, which Python 3.12 and older need there.
 - The checks on GitHub name each action by its commit, with the version beside it.
+- What reliacode writes now survives a loss of power. It waits until the drive has each line of a
+  ledger, each finished text in a state file of `code()`, and the state file of `code_in_batches()`,
+  which says which batches were sent. A wait takes a few milliseconds. The files stay the same.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

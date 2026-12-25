@@ -1,0 +1,41 @@
+{
+ "reliacode_batch_state": 1,
+ "run": "sha256:abd1375c7d8dbf027729b8909502f7ee315b9e003f74063ac3269a30abbe7e04",
+ "batches": [
+  {
+   "batch_id": "msgbatch_test1",
+   "ask": 1,
+   "custom_ids": [
+    "a1-t1",
+    "a1-t2",
+    "a1-t3",
+    "a1-t4"
+   ],
+   "submitted_at": "2026-11-19T12:00:00Z",
+   "worst_case_tokens_each": 46,
+   "worst_case_cost_each": null,
+   "recorded": [
+    "a1-t1",
+    "a1-t2",
+    "a1-t3",
+    "a1-t4"
+   ]
+  },
+  {
+   "batch_id": "msgbatch_test2",
+   "ask": 2,
+   "custom_ids": [
+    "a2-t2",
+    "a2-t4"
+   ],
+   "submitted_at": "2026-11-19T12:00:00Z",
+   "worst_case_tokens_each": 57,
+   "worst_case_cost_each": null,
+   "recorded": [
+    "a2-t2",
+    "a2-t4"
+   ]
+  }
+ ],
+ "unconfirmed": null
+}
