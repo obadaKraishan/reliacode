@@ -399,7 +399,7 @@ cd reliacode
 uv run python examples/economic-news/figures.py
 ```
 
-It takes less than a minute and asks no model. It reads the codes of the people and of the models
+It takes about a minute and asks no model. It reads the codes of the people and of the models
 from the repository, and it says whether every figure is the same as the published one.
 
 The repository holds no headline. To run the code on this page, fetch the headlines from their
