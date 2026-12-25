@@ -269,6 +269,20 @@ All notable changes to this project are recorded here. The format follows
     request, where a test makes sure that its pages load nothing from another host.
   - Building the site needs Python 3.13 and the new dependency group `docs`. Using reliacode needs
     neither.
+- The first case study, on the tone of economic news. Nothing in the package changes with it:
+  - A page on the site,
+    <https://obadakraishan.github.io/reliacode/case-studies/economic-news.html>. A small model on one
+    computer and a hosted one code 6,322 Dutch headlines that people coded before (van Atteveldt,
+    van der Velden and Boukes, 2021; MIT License). The page has the steps with short code, the
+    agreement with people, the share of each tone with and without PPI++, the cost and the time, and
+    the methods text that `methods_text()` wrote.
+  - `examples/economic-news/` with everything behind the page: the codebook, the set-up that was
+    fixed before the first model call, a loader with a checksum for each file, the codes of the
+    people and of the models by headline id, and the runs with their ledgers. No file holds a
+    headline.
+  - One command makes every figure again, without a model and without the internet:
+    `uv run python examples/economic-news/figures.py`. Among them are the paper's own figures for
+    crowd coders and students.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,
