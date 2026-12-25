@@ -1,7 +1,17 @@
 """The case of the tests of code()'s state file: a codebook, a rule and texts, with a scripted
-coder. Everything here is invented."""
+coder. Everything here is invented.
 
+This file is also a program, which codes the texts and kills itself at a given moment. See
+test_code_state_killed.py.
+"""
+
+import itertools
 import json
+import os
+import signal
+import sys
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -10,11 +20,13 @@ from helpers import completion, yaml_text
 from reliacode import (
     CodingRun,
     FakeBackend,
+    Ledger,
     OpenAICompatibleBackend,
     Rule,
     code,
     parse_codebook,
 )
+from reliacode._state import StateFile
 
 CODEBOOK_TEXT = yaml_text(
     """
@@ -119,3 +131,58 @@ def local(
 
 def no_server(request: httpx.Request) -> httpx.Response:
     raise AssertionError("nothing should be asked")
+
+
+# The program that is killed ----------------------------------------------------------------------
+
+
+def dying(function: Callable[..., Any], at: int) -> Callable[..., Any]:
+    """``function``, but call number ``at`` kills this process, and no line of Python runs after."""
+    calls = itertools.count(1)
+
+    def called(*args: Any, **settings: Any) -> Any:
+        if next(calls) == at:
+            os.kill(os.getpid(), signal.SIGKILL)
+        return function(*args, **settings)
+
+    return called
+
+
+def logging_server(log: Path, dies_at: int = 0) -> httpx.MockTransport:
+    """The stand-in for a model server. A file keeps every request, also one with no answer."""
+    answer = dying(server, dies_at)
+
+    def logged(request: httpx.Request) -> httpx.Response:
+        with log.open("ab") as file:
+            file.write(request.read() + b"\n")
+        return answer(request)
+
+    return httpx.MockTransport(logged)
+
+
+def coded_and_killed(recipe: str, moment: str, folder: Path) -> None:
+    """Code the texts with a state file and a ledger, and be killed at a moment of the text "1". It
+    is the third thing asked, or the second with one call per text, and it takes two calls."""
+    turn = 3 if recipe == "per_variable" else 2
+    asks = {"in the first ask": turn, "in the second ask": turn + 1}
+    settings: dict[str, Any] = {}
+    if moment == "before the file is there":
+        os.fsync = dying(os.fsync, 1)
+    elif moment == "in the check of the rule":  # its first answer never gets there
+        check = dying(RULE.check, turn)
+        settings["rules"] = [Rule(text=RULE.text, variables=RULE.variables, check=check)]
+    elif moment == "before its line":
+        StateFile.add = dying(StateFile.add, turn)  # type: ignore[method-assign]
+    elif moment == "after its line":
+        os.fsync = dying(os.fsync, 1 + turn)
+    coded(
+        local(transport=logging_server(folder / "requests.jsonl", asks.get(moment, 0))),
+        recipe,
+        state=folder / "run-state.jsonl",
+        ledger=Ledger(folder / "ledger.jsonl"),
+        **settings,
+    )
+
+
+if __name__ == "__main__":
+    coded_and_killed(sys.argv[1], sys.argv[2], Path(sys.argv[3]))
