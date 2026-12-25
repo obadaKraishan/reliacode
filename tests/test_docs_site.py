@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from reliacode.prevalence import COVERAGE_GUIDE
+
 ROOT = Path(__file__).parent.parent
 DOCS = ROOT / "docs"
 CONF = runpy.run_path(str(DOCS / "conf.py"))
@@ -85,6 +87,14 @@ def test_a_link_to_the_site_leads_to_one_of_its_pages(file: str) -> None:
     assert pages
     for page in pages:
         assert (page.removesuffix(".html") or "index") in PAGES, page
+
+
+def test_the_address_in_a_note_leads_to_the_part_of_the_guide_it_names() -> None:
+    """The note on a large stratum sends its reader to a heading, by its name and its address."""
+    page, _, place = COVERAGE_GUIDE.removeprefix(CONF["html_baseurl"]).partition("#")
+    headings = re.findall(r"^##+ (.+)$", PAGES[page.removesuffix(".html")], re.MULTILINE)
+    there = [heading for heading in headings if heading.lower().replace(" ", "-") == place]
+    assert there == ["How well the interval covers"]
 
 
 def test_contributing_builds_the_site_as_the_checks_do() -> None:

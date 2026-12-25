@@ -133,6 +133,17 @@ def test_resamples_with_one_code_only_are_counted_and_left_out() -> None:
     )
 
 
+def test_a_single_resample_with_one_code_only_is_named_in_the_singular() -> None:
+    matrix = {"anna": ["positive"] * 9 + ["negative"], "ben": ["positive"] * 8 + ["neutral"] * 2}
+    codes = read_codes(CODEBOOK, matrix_rows("tone", matrix))
+    result = variable_reliability(CODEBOOK, codes, "tone", seed=1, resamples=10)
+    assert result.alpha.interval.defined_resamples == 9
+    assert result.alpha.notes == (
+        "1 of the 10 resamples holds one code only, so alpha is not defined in it. The interval "
+        "comes from the other 9.",
+    )
+
+
 def test_no_interval_when_fewer_than_half_of_the_resamples_give_a_value() -> None:
     matrix = {"anna": ["positive", "negative"], "ben": ["positive", "negative"]}
     codes = read_codes(CODEBOOK, matrix_rows("tone", matrix))

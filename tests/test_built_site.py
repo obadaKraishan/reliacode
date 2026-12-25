@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from reference_case import CLASSES, FUNCTIONS, MEMBERS, NAMES, described, fields, parameters
+from reliacode.prevalence import COVERAGE_GUIDE
 
 if "RELIACODE_SITE" not in os.environ:
     pytest.skip("RELIACODE_SITE names no built site", allow_module_level=True)
@@ -92,6 +93,11 @@ def test_every_link_within_the_site_leads_somewhere(pages: dict[str, Page]) -> N
             there = posixpath.normpath(beside) if path else name
             assert there in pages, (name, link)
             assert not place or html.unescape(place) in pages[there].places, (name, link)
+
+
+def test_the_address_in_a_note_leads_to_a_place_on_the_site(pages: dict[str, Page]) -> None:
+    page, _, place = COVERAGE_GUIDE.rpartition("/")[2].partition("#")
+    assert place in pages[page].places
 
 
 def entry(pages: dict[str, Page], name: str) -> str:

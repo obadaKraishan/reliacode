@@ -1069,10 +1069,12 @@ def _spread(values: list[float | None], resamples: int, confidence: float, name:
         )
         return _Spread(None, (note,))
     notes = []
-    if len(defined) < resamples:
+    left_out = resamples - len(defined)
+    if left_out:
+        hold, them = ("holds", "it") if left_out == 1 else ("hold", "them")
         notes.append(
-            f"{resamples - len(defined):,} of the {resamples:,} resamples hold one code only, so "
-            f"{name} is not defined in them. The interval comes from the other {len(defined):,}."
+            f"{left_out:,} of the {resamples:,} resamples {hold} one code only, so {name} is not "
+            f"defined in {them}. The interval comes from the other {len(defined):,}."
         )
     tail = (1 - confidence) / 2
     interval = Interval(

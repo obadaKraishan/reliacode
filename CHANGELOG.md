@@ -301,6 +301,11 @@ All notable changes to this project are recorded here. The format follows
 - The package description now matches the repository description.
 - The README, the guides, the docstrings and one error message now name `granite4:3b` as the example
   of a model on your own computer.
+- Two notes read better. The one on resamples with one code only is right for a single resample
+  ("1 of the 2,000 resamples holds one code only"). The one on a large stratum gives the address of
+  its part of the guide on the site, not the name of a file. No figure changes.
+- The quickstart says how to paste a block into a terminal.
+- The checks on GitHub name each action by its commit, with the version beside it.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

@@ -90,6 +90,8 @@ c12,The article does not say who pays for the barriers.
 Now start `python` in the same terminal, or open a notebook in the folder. Keep it open to the
 end, because each step uses what the step before it made.
 
+In the terminal, paste one block at a time. After pasting a block, press Enter until `>>>` is back.
+
 ```python
 import csv
 

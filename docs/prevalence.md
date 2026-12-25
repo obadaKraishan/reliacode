@@ -351,7 +351,7 @@ code, as happens with a code near 100%. A unit the coders split on counts as the
 gave the code. In the example above, no gold comment from the news site has `vulgarity`, so that
 code's `notes` in `by_site` say:
 
-`The stratum "news" holds 50% of the population, but only 0 of its 100 gold units have "vulgarity" (fewer than 5), so the interval may cover less than its nominal 95%. See "How well the interval covers" in docs/prevalence.md.`
+`The stratum "news" holds 50% of the population, but only 0 of its 100 gold units have "vulgarity" (fewer than 5), so the interval may cover less than its nominal 95%. See "How well the interval covers" at https://obadakraishan.github.io/reliacode/prevalence.html#how-well-the-interval-covers.`
 
 When several strata are short, one note names them all. A code that a stratum never uses gets the
 note as well: the gold units alone cannot tell a code that is absent from one that is rare.
