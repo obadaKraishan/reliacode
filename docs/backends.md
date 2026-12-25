@@ -425,7 +425,7 @@ follow would fail the same way. The answers from before the stop are kept only i
 
 ## Long runs: going on after a stop
 
-A model on your own computer can need hours for some thousand texts. `code()` keeps the answers in
+A model on your own computer can need hours for a few thousand texts. `code()` keeps the answers in
 memory, so a run that stops halfway loses them. With a state file, each finished answer is on the
 disk before the next question is asked. Here a `FakeBackend` stands in for a server that goes away
 during the third comment:
@@ -442,7 +442,13 @@ comments = {
 gone = BackendError("Nothing answers at http://localhost:11434/v1.", reason="no_server")
 backend = FakeBackend(['{"code": "none"}', '{"code": "strong"}', gone])
 try:
-    run = code(codebook, comments, backend=backend, variables="severity", state="run-state.jsonl")
+    run = code(
+        codebook,
+        comments,
+        backend=backend,
+        variables="severity",
+        state="run-state.jsonl",
+    )
 except BackendError as error:
     print(error)
 ```
@@ -456,7 +462,13 @@ When the server is back, the same call goes on, and one answer is enough:
 
 ```python
 backend = FakeBackend(['{"code": "mild"}'])
-run = code(codebook, comments, backend=backend, variables="severity", state="run-state.jsonl")
+run = code(
+    codebook,
+    comments,
+    backend=backend,
+    variables="severity",
+    state="run-state.jsonl",
+)
 print(len(backend.calls), [row["severity"] for row in run.table()])
 ```
 
@@ -464,9 +476,10 @@ print(len(backend.calls), [row["severity"] for row in run.table()])
 1 ['none', 'strong', 'mild']
 ```
 
-The result is that of a run without a stop, in the order of your texts. Only the times differ. This
-works after any stop, such as Ctrl+C or a restart of the computer. Once every text is finished, the
-same call gives the whole run back without asking the model.
+The result is that of a run without a stop, in the order of your texts. Only the times differ: the
+run began at its first start, so its length includes the pause. This works after any stop, such as
+Ctrl+C or a restart of the computer. Once every text is finished, the same call gives the whole run
+back without asking the model.
 
 To see how far a run is, count the lines of its file in a second Python. The first line describes
 the run. Each line after it is one finished text and variable, or one finished text with one call
@@ -496,10 +509,10 @@ What to know before a long run:
   them differs, the call is refused before anything is asked, and the message names the difference.
   The timeout, the number of retries and the variable that holds the key can change.
 - **Some changes cannot be seen.** Do not update the model between two starts, because its name stays
-  the same. Of a backend of your own, only the name of its class and the settings that are called as
-  in `OpenAICompatibleBackend` or `AnthropicBackend` are compared. The code of a rule's check is not
-  compared, but every answer in the file is checked with it again. A line whose codes would now be
-  others is refused.
+  the same. Of a backend of your own, only the name of its class is compared, and the settings that
+  have the same names as in `OpenAICompatibleBackend` or `AnthropicBackend`. The code of a rule's
+  check is not compared, but every answer in the file is checked with it again. A line whose codes
+  would now differ is refused.
 - **A text that the server always refuses stops the run each time**, for example a text that is too
   long. Raise the server's limit. Or leave the text out and start with a new file, because without
   it this is another run.
