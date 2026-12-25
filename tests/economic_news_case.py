@@ -17,3 +17,4 @@ def script(name: str):
 
 load = script("load")
 ask_models = script("ask_models")
+figures = script("figures")
