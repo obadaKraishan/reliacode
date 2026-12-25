@@ -10,6 +10,7 @@ import shutil
 
 import httpx
 import pytest
+import yaml
 
 import reliacode
 from economic_news_case import CASE, RECORD, ask_models, figures, load
@@ -139,8 +140,11 @@ def test_the_tables_are_the_ones_that_figures_py_makes() -> None:
 
 
 def test_the_codebook_on_the_page_is_the_one_of_the_study() -> None:
-    (shown,) = [body for language, body in BLOCKS if language == "yaml"]
-    assert shown in (CASE / "codebook.yaml").read_text(encoding="utf-8")
+    """The page shows one code of the codebook, with other line breaks."""
+    (shown,) = [yaml.safe_load(body) for language, body in BLOCKS if language == "yaml"]
+    whole = yaml.safe_load((CASE / "codebook.yaml").read_text(encoding="utf-8"))
+    ((tone,), (code,)) = whole["variables"], shown
+    assert code in tone["categories"]
 
 
 def test_the_one_command_is_the_same_everywhere() -> None:

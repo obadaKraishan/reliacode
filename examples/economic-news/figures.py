@@ -334,15 +334,13 @@ def all_tables(figures: dict) -> dict[str, str]:
     models = figures["models"]
     tables = {
         "The paper's figures, made again": table(
-            ["Who coded", "Headlines", "Agreement", "In the paper", "Alpha", "In the paper"],
+            ["Who coded", "Headlines", "Agreement (in the paper)", "Alpha (in the paper)"],
             [
                 (
                     name,
                     f"{row['headlines']}",
-                    f"{row['agreement']:.1%}",
-                    f"{PAPER[name][0]:.0%}",
-                    f"{row['alpha']:.3f}",
-                    f"{PAPER[name][1]:.2f}",
+                    f"{row['agreement']:.1%} ({PAPER[name][0]:.0%})",
+                    f"{row['alpha']:.3f} ({PAPER[name][1]:.2f})",
                 )
                 for name, row in figures["published"].items()
             ],
@@ -354,20 +352,20 @@ def all_tables(figures: dict) -> dict[str, str]:
         **{NAMES[model]: models[model]["against_the_agreed_tone"] for model in MODELS},
     }
     tables["Each coder against the agreed tone"] = table(
-        ["Who coded", "Headlines", "Agreement", "Alpha", "95% interval"],
+        ["Who coded", "Headlines", "Agreement", "Alpha [95% interval]"],
         [
             (
                 name,
                 f"{row['headlines']}",
                 f"{row['agreement']:.0%}",
-                f"{row['alpha']:.2f}",
-                f"[{row['low']:.2f}, {row['high']:.2f}]" if "low" in row else "",
+                f"{row['alpha']:.2f}"
+                + (f" [{row['low']:.2f}, {row['high']:.2f}]" if "low" in row else ""),
             )
             for name, row in coders.items()
         ],
     )
     tables["The models' codes for each agreed tone"] = table(
-        ["Model", "The agreed tone", *(f"Coded {code}" for code in TONES)],
+        ["Model", "Agreed tone", *(f"Coded {code}" for code in TONES)],
         [
             (NAMES[model], tone, *(f"{models[model]['table'][tone][code]}" for code in TONES))
             for model in MODELS
@@ -421,7 +419,8 @@ def all_tables(figures: dict) -> dict[str, str]:
 
 
 def holds(row: dict[str, float], name: str) -> str:
-    return f"{row[f'{name}_holds']:.1%} hold it, {100 * row[f'{name}_width']:.1f} points wide"
+    """How many intervals hold the share, and in brackets how wide they are."""
+    return f"{row[f'{name}_holds']:.1%} ({100 * row[f'{name}_width']:.1f} points)"
 
 
 # The files in results/ ---------------------------------------------------------------------------

@@ -4,26 +4,26 @@ Made by figures.py.
 
 ## The paper's figures, made again
 
-| Who coded | Headlines | Agreement | In the paper | Alpha | In the paper |
-| --- | --- | --- | --- | --- | --- |
-| One crowd coder | 284 | 71.9% | 72% | 0.752 | 0.75 |
-| Vote of three crowd coders | 284 | 76.9% | 77% | 0.807 | 0.81 |
-| Vote of five crowd coders | 284 | 76.8% | 77% | 0.814 | 0.81 |
-| One student | 280 | 81.8% | 82% | 0.816 | 0.82 |
-| Vote of three students | 107 | 87.9% | 88% | 0.900 | 0.90 |
+| Who coded | Headlines | Agreement (in the paper) | Alpha (in the paper) |
+| --- | --- | --- | --- |
+| One crowd coder | 284 | 71.9% (72%) | 0.752 (0.75) |
+| Vote of three crowd coders | 284 | 76.9% (77%) | 0.807 (0.81) |
+| Vote of five crowd coders | 284 | 76.8% (77%) | 0.814 (0.81) |
+| One student | 280 | 81.8% (82%) | 0.816 (0.82) |
+| Vote of three students | 107 | 87.9% (88%) | 0.900 (0.90) |
 
 ## Each coder against the agreed tone
 
-| Who coded | Headlines | Agreement | Alpha | 95% interval |
-| --- | --- | --- | --- | --- |
-| One crowd coder, on average | 284 | 72% | 0.75 |  |
-| One student, on average | 280 | 79% | 0.80 |  |
-| granite4:3b | 284 | 71% | 0.61 | [0.52, 0.70] |
-| Claude Haiku 5.5 | 284 | 76% | 0.76 | [0.70, 0.81] |
+| Who coded | Headlines | Agreement | Alpha [95% interval] |
+| --- | --- | --- | --- |
+| One crowd coder, on average | 284 | 72% | 0.75 |
+| One student, on average | 280 | 79% | 0.80 |
+| granite4:3b | 284 | 71% | 0.61 [0.52, 0.70] |
+| Claude Haiku 5.5 | 284 | 76% | 0.76 [0.70, 0.81] |
 
 ## The models' codes for each agreed tone
 
-| Model | The agreed tone | Coded negative | Coded neutral | Coded positive |
+| Model | Agreed tone | Coded negative | Coded neutral | Coded positive |
 | --- | --- | --- | --- | --- |
 | granite4:3b | negative | 80 | 14 | 5 |
 | granite4:3b | neutral | 29 | 79 | 4 |
@@ -52,9 +52,9 @@ Made by figures.py.
 
 | Tone | The 300 alone | With granite4:3b | With Claude Haiku 5.5 |
 | --- | --- | --- | --- |
-| negative | 95.1% hold it, 10.6 points wide | 94.8% hold it, 9.5 points wide | 95.3% hold it, 8.8 points wide |
-| neutral | 96.2% hold it, 11.2 points wide | 95.9% hold it, 10.7 points wide | 95.8% hold it, 10.0 points wide |
-| positive | 95.3% hold it, 9.5 points wide | 95.2% hold it, 8.2 points wide | 94.8% hold it, 7.1 points wide |
+| negative | 95.1% (10.6 points) | 94.8% (9.5 points) | 95.3% (8.8 points) |
+| neutral | 96.2% (11.2 points) | 95.9% (10.7 points) | 95.8% (10.0 points) |
+| positive | 95.3% (9.5 points) | 95.2% (8.2 points) | 94.8% (7.1 points) |
 
 ## Calls, tokens, cost and time
 

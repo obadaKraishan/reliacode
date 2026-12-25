@@ -43,15 +43,15 @@ and each has one of three tones: negative, neutral or positive. This page uses t
 
 For the 284 headlines, the files also hold the codes of crowd coders and of several students. The
 paper reports how well these people agree with the agreed tone, and reliacode gives the same
-figures:
+figures. The brackets hold the figures in the paper:
 
-| Who coded | Headlines | Agreement | In the paper | Alpha | In the paper |
-| --- | --- | --- | --- | --- | --- |
-| One crowd coder | 284 | 71.9% | 72% | 0.752 | 0.75 |
-| Vote of three crowd coders | 284 | 76.9% | 77% | 0.807 | 0.81 |
-| Vote of five crowd coders | 284 | 76.8% | 77% | 0.814 | 0.81 |
-| One student | 280 | 81.8% | 82% | 0.816 | 0.82 |
-| Vote of three students | 107 | 87.9% | 88% | 0.900 | 0.90 |
+| Who coded | Headlines | Agreement (in the paper) | Alpha (in the paper) |
+| --- | --- | --- | --- |
+| One crowd coder | 284 | 71.9% (72%) | 0.752 (0.75) |
+| Vote of three crowd coders | 284 | 76.9% (77%) | 0.807 (0.81) |
+| Vote of five crowd coders | 284 | 76.8% (77%) | 0.814 (0.81) |
+| One student | 280 | 81.8% (82%) | 0.816 (0.82) |
+| Vote of three students | 107 | 87.9% (88%) | 0.900 (0.90) |
 
 [Alpha](../reliability.md) is Krippendorff's alpha for codes with an order. It is 1 when two
 coders always agree, and 0 when they agree no more often than chance would make them.
@@ -72,16 +72,16 @@ codes in order. It follows the instructions that the authors gave their crowd co
 English, with invented examples, and the headlines stay in Dutch. This is one of the three codes:
 
 ```yaml
-      - code: neutral
-        level: 0
-        definition: >
-          The headline states a fact without saying whether it is good or bad, holds good and bad
-          news together, or leaves open which of the two it is.
-        examples:
-          - text: Average house costs 240,000 euros
-            note: The headline does not say whether that is high or low.
-          - text: Exports pick up, but shops stay empty
-            note: Good and bad news together.
+- code: neutral
+  level: 0
+  definition: >
+    The headline states a fact without saying whether it is good or bad,
+    holds good and bad news together, or leaves open which of the two it is.
+  examples:
+    - text: Average house costs 240,000 euros
+      note: The headline does not say whether that is high or low.
+    - text: Exports pick up, but shops stay empty
+      note: Good and bad news together.
 ```
 
 ## 2. Let the models code the headlines
@@ -161,10 +161,11 @@ the repository. They use the `prices` from above:
 import gzip
 
 saved = study / "results" / "claude-haiku-5-5"
-batch = reliacode.BatchRun.model_validate_json(
-    gzip.decompress((saved / "run.json.gz").read_bytes())
-)
-Path("saved-ledger.jsonl").write_bytes(gzip.decompress((saved / "ledger.jsonl.gz").read_bytes()))
+record = gzip.decompress((saved / "run.json.gz").read_bytes())
+batch = reliacode.BatchRun.model_validate_json(record)
+
+lines = gzip.decompress((saved / "ledger.jsonl.gz").read_bytes())
+Path("saved-ledger.jsonl").write_bytes(lines)
 ledger = reliacode.Ledger("saved-ledger.jsonl", prices=prices)
 ```
 
@@ -216,14 +217,14 @@ alpha 0.76 [0.70, 0.81]
 ```
 
 With `run=local`, the same lines give the figures of `granite4:3b`. Here are both models beside
-the people. The two averages have no interval:
+the people:
 
-| Who coded | Headlines | Agreement | Alpha | 95% interval |
-| --- | --- | --- | --- | --- |
-| One crowd coder, on average | 284 | 72% | 0.75 |  |
-| One student, on average | 280 | 79% | 0.80 |  |
-| granite4:3b | 284 | 71% | 0.61 | [0.52, 0.70] |
-| Claude Haiku 5.5 | 284 | 76% | 0.76 | [0.70, 0.81] |
+| Who coded | Headlines | Agreement | Alpha [95% interval] |
+| --- | --- | --- | --- |
+| One crowd coder, on average | 284 | 72% | 0.75 |
+| One student, on average | 280 | 79% | 0.80 |
+| granite4:3b | 284 | 71% | 0.61 [0.52, 0.70] |
+| Claude Haiku 5.5 | 284 | 76% | 0.76 [0.70, 0.81] |
 
 Claude Haiku 5.5 does about as well as one crowd coder. One student does a little better, but the
 interval of Claude Haiku 5.5 holds that figure too. `granite4:3b` does worse than both. Still, it
@@ -232,7 +233,7 @@ codes and reached 0.50. The best dictionary reached 0.34.
 
 The next table shows what kind of mistakes the models make:
 
-| Model | The agreed tone | Coded negative | Coded neutral | Coded positive |
+| Model | Agreed tone | Coded negative | Coded neutral | Coded positive |
 | --- | --- | --- | --- | --- |
 | granite4:3b | negative | 80 | 14 | 5 |
 | granite4:3b | neutral | 29 | 79 | 4 |
@@ -268,13 +269,14 @@ with open(study / "samples.json", encoding="utf-8") as file:
     sample = json.load(file)["sample_of_300"]
 
 model = {row["unit"]: row["tone"] for row in batch.run.table() if row["unit"] in student}
-codes = reliacode.read_codes(
-    codebook,
-    as_rows("model", model) + as_rows("the student", {unit: student[unit] for unit in sample}),
-)
+gold = {unit: student[unit] for unit in sample}
+rows = as_rows("model", model) + as_rows("the student", gold)
+
+codes = reliacode.read_codes(codebook, rows)
 prevalence = reliacode.variable_prevalence(codebook, codes, "tone", gold="the student")
 for row in prevalence.table():
-    print(f"{row['code']:<8} {row['ppi']:.1%} [{row['ppi_low']:.1%}, {row['ppi_high']:.1%}]")
+    low, high = row["ppi_low"], row["ppi_high"]
+    print(f"{row['code']:<8} {row['ppi']:.1%} [{low:.1%}, {high:.1%}]")
 ```
 
 ```text
@@ -309,14 +311,14 @@ did not bring better shares. Alpha says how often coders differ, and not which w
 one from all human codes, and each interval holds it.
 
 One sample can be lucky, so the same was done with 1,000 other random samples of 300. The next
-table says how many of their intervals hold the share from all human codes, and how wide the
-intervals are on average:
+table says how many of their intervals hold the share from all human codes, and in brackets how
+wide the intervals are on average:
 
 | Tone | The 300 alone | With granite4:3b | With Claude Haiku 5.5 |
 | --- | --- | --- | --- |
-| negative | 95.1% hold it, 10.6 points wide | 94.8% hold it, 9.5 points wide | 95.3% hold it, 8.8 points wide |
-| neutral | 96.2% hold it, 11.2 points wide | 95.9% hold it, 10.7 points wide | 95.8% hold it, 10.0 points wide |
-| positive | 95.3% hold it, 9.5 points wide | 95.2% hold it, 8.2 points wide | 94.8% hold it, 7.1 points wide |
+| negative | 95.1% (10.6 points) | 94.8% (9.5 points) | 95.3% (8.8 points) |
+| neutral | 96.2% (11.2 points) | 95.9% (10.7 points) | 95.8% (10.0 points) |
+| positive | 95.3% (9.5 points) | 95.2% (8.2 points) | 94.8% (7.1 points) |
 
 All three ways hold the share in about 95 of 100 samples, as a 95% interval should. The model's
 codes make the intervals narrower: by 11% to 26% with Claude Haiku 5.5, and by 4% to 14% with
