@@ -7,6 +7,7 @@ Every codebook, text and answer here is invented.
 import json
 import logging
 import os
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ import httpx
 import pytest
 
 import reliacode
-from helpers import completion, yaml_text
+from helpers import FIXTURES, NOON, completion, yaml_text
 from reliacode import (
     AnthropicBackend,
     CodingRun,
@@ -837,3 +838,89 @@ def test_a_run_that_goes_on_says_so_in_the_log(
     assert [record.getMessage() for record in caplog.records if "state" in record.name] == [
         f"Going on with the state file {state}: 1 of the 7 texts are finished."
     ]
+
+
+# What the file holds -----------------------------------------------------------------------------
+
+#: A finished run of the first four texts, one call per text, as version 1 of the format has it.
+VERSION_1 = FIXTURES / "code_state_v1.jsonl"
+FIRST_FOUR = dict(list(TEXTS.items())[:4])
+
+
+def test_the_file_is_written_as_version_1_of_the_format(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When this fails, a file from an earlier reliacode may no longer go on. A new field in an
+    answer's record is fine if the next test passes. Anything else needs a new STATE_VERSION."""
+    monkeypatch.setattr(reliacode, "__version__", "0.1.0")
+    monkeypatch.setattr(reliacode.coding, "utc_now", lambda: NOON)
+    monkeypatch.setattr(reliacode.backends, "utc_now", lambda: NOON)
+    coded(FakeBackend(model, tokens=(40, 6)), "per_unit", texts=FIRST_FOUR, state=state)
+    assert state.read_bytes() == VERSION_1.read_bytes()
+
+
+def test_a_file_of_version_1_still_goes_on(state: Path) -> None:
+    for lines in range(1, 6):
+        held = VERSION_1.read_bytes().splitlines(keepends=True)[:lines]
+        state.write_bytes(b"".join(held))
+        backend = FakeBackend(model, tokens=(40, 6))
+        run = coded(backend, "per_unit", texts=FIRST_FOUR, state=state)
+        assert len(backend.calls) == {1: 6, 2: 5, 3: 3, 4: 2, 5: 0}[lines]
+        assert run.started_at == NOON
+        assert run.table() == [
+            {"unit": 1, "stance": "support", "tone": "polite"},
+            {"unit": "1", "stance": "oppose", "tone": "polite"},
+            {"unit": "c3", "stance": "oppose", "tone": "rude"},
+            {"unit": "c4", "stance": None, "tone": None},
+        ]
+
+
+@pytest.mark.parametrize("recipe", RECIPES)
+def test_no_text_and_no_key_gets_into_the_file(
+    recipe: str, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server refuses the third call and echoes the text and the key. A stop leaves no more of
+    them in the file than a run without one."""
+    key, mark = "test-" + secrets.token_urlsafe(24), secrets.token_hex(12)
+    monkeypatch.setenv("RELIACODE_TEST_API_KEY", key)
+    texts = {f"c{number}": f"A private comment, {mark}." for number in range(4)}
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        if len(asked) == 3:
+            echo = f"Cannot read {request.read().decode()} with the key {key}"
+            return httpx.Response(400, json={"error": {"message": echo}})
+        return server(request)
+
+    backend = local(api_key_env="RELIACODE_TEST_API_KEY", transport=httpx.MockTransport(answer))
+    with pytest.raises(reliacode.BackendError):
+        coded(backend, recipe, texts=texts, state=state)
+    held = state.read_bytes()
+    coded(backend, recipe, texts=texts, state=state)
+    assert key in asked[0].headers["authorization"] and mark.encode() in asked[0].read()
+    for each in (held, state.read_bytes()):
+        assert each.count(b"\n") > 1
+        for secret in (key, mark, "private", "Cannot read", "RELIACODE_TEST_API_KEY"):
+            assert secret.encode() not in each
+
+
+def test_an_answer_that_quotes_a_text_is_kept_as_it_came(state: Path) -> None:
+    """So the file needs as much care as the texts."""
+    coded(FakeBackend(model), state=state)
+    line = json.loads(state.read_bytes().splitlines()[7])
+    assert (line["unit"], line["codes"]) == ("c4", {"stance": None})
+    assert [answer["text"] for answer in line["responses"]] == [
+        "Well: Text to code:\n\nThe writer mumbles."
+    ] * 2
+
+
+def test_half_an_emoji_goes_into_the_file_and_comes_back(state: Path) -> None:
+    """JSON can hold one, and UTF-8 cannot, so its line has it as an escape."""
+    texts = {"half \ud83d": "The lane is a gift to this street."}
+    answer = '{"code": "support", "why": "\ud83d"}'
+    run = coded(FakeBackend([answer]), texts=texts, variables="stance", state=state)
+    assert rb"half \ud83d" in state.read_bytes()
+    again = coded(FakeBackend([]), texts=texts, variables="stance", state=state)
+    assert timeless(again) == timeless(run)
+    assert again.results[0].answers == (answer,)

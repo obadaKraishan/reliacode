@@ -14,7 +14,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from helpers import NOON, FakeServer, completion
+from helpers import MINIMAL, NOON, FakeServer, completion
+from reliacode import code, parse_codebook
 from reliacode.backends import BackendError, OpenAICompatibleBackend
 from reliacode.ledger import LedgerError
 
@@ -96,6 +97,16 @@ def test_the_key_is_not_in_the_response_record(key: str) -> None:
     response = hosted(server).complete(MESSAGES)
     assert key not in response.model_dump_json()
     assert key not in repr(response)
+
+
+def test_the_key_is_not_in_a_state_file(key: str, tmp_path: Path) -> None:
+    server = FakeServer(httpx.Response(200, json=completion()))
+    state = tmp_path / "run-state.jsonl"
+    code(parse_codebook(MINIMAL), ["The bakery sold out."], backend=hosted(server), state=state)
+    assert server.requests[0].headers["authorization"] == f"Bearer {key}"
+    assert state.read_bytes().count(b"\n") == 2
+    assert key.encode() not in state.read_bytes()
+    assert KEY_ENV.encode() not in state.read_bytes()
 
 
 def test_the_key_is_not_in_any_log_line(key: str, caplog: pytest.LogCaptureFixture) -> None:
