@@ -292,6 +292,9 @@ def test_the_script_writes_every_figure_and_finds_them_again(
     record = json.loads((small_study / "figures.json").read_text(encoding="utf-8"))["figures"]
     tables = (small_study / "tables.md").read_text(encoding="utf-8")
     assert set(re.findall(r"^## (.+)$", tables, re.MULTILINE)) == set(figures.all_tables(record))
+    # Most comments were picked around blocks of users, so no table gives a share without a word.
+    shares = [table for title, table in figures.all_tables(record).items() if "collection" in title]
+    assert [table.startswith("| In this collection | ") for table in shares] == [True, True]
 
     codes = (small_study / "model_codes.csv").read_text(encoding="utf-8").splitlines()
     assert codes[0] == (

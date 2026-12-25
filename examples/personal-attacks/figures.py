@@ -605,7 +605,7 @@ def all_tables(figures: dict) -> dict[str, str]:
             ],
         ),
         "What the coders say in this collection": table(
-            ["Standard", "All comments", "Drawn at random", "Around blocks"],
+            ["In this collection", "All comments", "Drawn at random", "Around blocks"],
             [
                 [f"`{code}`", *(f"{given[question][kind][code]:.1%}" for kind in given[question])]
                 for question, code in (("attack", "attack"), *(("aggression", c) for c in LEVELS))
@@ -638,7 +638,7 @@ def all_tables(figures: dict) -> dict[str, str]:
             ],
         )
     tables["The share of attacks in this collection"] = table(
-        ["Model", "The model alone", "The 300 alone", "Both, with PPI++", "Every vote"],
+        ["In this collection", "The model alone", "The 300 alone", "With PPI++", "Every vote"],
         [
             [
                 f"`{model}`",
