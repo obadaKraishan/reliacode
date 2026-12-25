@@ -13,7 +13,8 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -28,6 +29,7 @@ from pydantic import (
     model_validator,
 )
 
+from reliacode import _disk
 from reliacode.backends import (
     BackendError,
     CredentialFieldError,
@@ -741,11 +743,16 @@ class Ledger:
         self._without_tokens: tuple[int, LedgerEntry] | None = None
         self._without_price: tuple[int, LedgerEntry] | None = None
         self._needs_line_end = False
-        if self.path.exists():
+        #: Whether each line waits until the drive has it (see _one_wait).
+        self._each_line_waits = True
+        is_new = not self.path.exists()
+        if not is_new:
             for entry in read_ledger(self.path):
                 self._count(entry)
             self._needs_line_end = _ends_without_line_end(self.path)
         self.path.touch()
+        if is_new:
+            _disk.wait_for_name(self.path)
 
     @property
     def calls(self) -> int:
@@ -753,7 +760,7 @@ class Ledger:
         return self._calls
 
     def record(self, entry: LedgerEntry) -> None:
-        """Add one line to the end of the file and flush it to disk.
+        """Add one line to the end of the file, and wait until it is on the disk.
 
         Args:
             entry: the line to add.
@@ -766,8 +773,23 @@ class Ledger:
                 file.write("\n")
             file.write(line + "\n")
             file.flush()
+            if self._each_line_waits:
+                _disk.wait_for_drive(file.fileno())
         self._needs_line_end = False
         self._count(entry)
+
+    @contextmanager
+    def _one_wait(self) -> Iterator[None]:
+        """Let the lines of a whole batch wait for the drive once, together, and not one by one."""
+        calls = self._calls
+        self._each_line_waits = False
+        try:
+            yield
+        finally:
+            self._each_line_waits = True
+            if self._calls > calls:
+                with self.path.open("ab") as file:
+                    _disk.wait_for_drive(file.fileno())
 
     def entries(self) -> tuple[LedgerEntry, ...]:
         """Every line in the file, read again from disk."""

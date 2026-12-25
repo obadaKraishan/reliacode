@@ -20,6 +20,7 @@ import math
 import os
 import re
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -643,17 +644,20 @@ class _Runner:
         self.report(f"Batch {batch_id} ended{took}: {shown}.")
         planned = set(entry["custom_ids"])
         seen: set[str] = set()
-        for item in self.backend._batch_results(batch_id):
-            custom_id = item.get("custom_id")
-            if not isinstance(custom_id, str) or custom_id not in planned:
-                raise ValueError(
-                    f"The batch {batch_id} holds a request that is not one of this run's, so "
-                    "its results are not used. Check that adopt_batch names the right batch."
-                )
-            if custom_id in seen:
-                continue
-            seen.add(custom_id)
-            self._take(entry, custom_id, item.get("result"), seconds, ended)
+        with nullcontext() if self.ledger is None else self.ledger._one_wait():
+            for item in self.backend._batch_results(batch_id):
+                custom_id = item.get("custom_id")
+                if not isinstance(custom_id, str) or custom_id not in planned:
+                    raise ValueError(
+                        f"The batch {batch_id} holds a request that is not one of this run's, so "
+                        "its results are not used. Check that adopt_batch names the right batch."
+                    )
+                if custom_id in seen:
+                    continue
+                seen.add(custom_id)
+                self._take(entry, custom_id, item.get("result"), seconds, ended)
+        # The drive has the ledger's lines now. Only then may the state file call them recorded,
+        # because no later run adds them again.
         for custom_id in entry["custom_ids"]:
             if custom_id not in seen:
                 ask, number = _parse(custom_id)

@@ -1,5 +1,5 @@
-"""What reliacode writes survives a loss of power: every line and every state file waits until the
-drive has it, before the next request goes out.
+"""What reliacode writes survives a loss of power: the lines of a ledger and both kinds of state
+file wait until the drive has them, before the next request goes out.
 
 No test cuts the power. A stand-in for the drive keeps only what was waited for, and that is what a
 loss of power would leave."""
@@ -12,8 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from reliacode import FakeBackend, _disk
-from state_case import CALLS, RECIPES, coded, model
+from helpers import FakeBatchAPI, FakeClock
+from reliacode import AnthropicBackend, BatchRun, FakeBackend, Ledger, _disk, code_in_batches
+from state_case import CALLS, CODEBOOK, RECIPES, RULE, TEXTS, coded, model
 
 #: This system's own calls, which conftest.py turns off for the tests.
 FCNTL, FSYNC = _disk.fcntl, os.fsync
@@ -93,6 +94,80 @@ def test_a_mended_last_line_waits_too(tmp_path: Path, drive: Drive) -> None:
 
     coded(FakeBackend(answer), state=state)
     assert drive.has_everything()
+
+
+# The ledger --------------------------------------------------------------------------------------
+
+
+def test_each_line_of_the_ledger_waits(tmp_path: Path, drive: Drive) -> None:
+    ledger = Ledger(tmp_path / "ledger.jsonl")
+    assert drive.waits == ["the folder"]
+    assert drive.has_everything()
+
+    def answer(messages: list[dict[str, str]]) -> str:
+        assert drive.has_everything()
+        return model(messages)
+
+    coded(FakeBackend(answer), ledger=ledger)
+    assert drive.has_everything()
+    assert drive.waits == ["the folder", *["ledger.jsonl"] * CALLS["per_variable"]]
+    again = Ledger(tmp_path / "ledger.jsonl")
+    assert again.calls == CALLS["per_variable"]
+    assert len(drive.waits) == 1 + CALLS["per_variable"]  # opening it again writes nothing
+
+
+def test_a_line_reaches_the_ledger_before_its_text_is_finished(
+    tmp_path: Path, drive: Drive
+) -> None:
+    """After a loss of power, the ledger never has fewer calls than the state file has answers."""
+    ledger, state = Ledger(tmp_path / "ledger.jsonl"), tmp_path / "run-state.jsonl"
+    coded(FakeBackend(model), "per_unit", ledger=ledger, state=state)
+    lines = [name for name in drive.waits if name in ("ledger.jsonl", "run-state.jsonl")]
+    one, two = ["ledger.jsonl", "run-state.jsonl"], ["ledger.jsonl"] * 2 + ["run-state.jsonl"]
+    assert lines == [*one, *two, *one, *two, *two, *one, *two]  # two calls for some of the texts
+
+
+# Batches -----------------------------------------------------------------------------------------
+
+
+def batches(api: FakeBatchAPI, folder: Path, **settings: object) -> BatchRun:
+    clock = FakeClock()
+    backend = AnthropicBackend(
+        "claude-test-model", api_key_env="KEY", transport=api.transport, sleep=clock.sleep
+    )
+    return code_in_batches(
+        CODEBOOK,
+        TEXTS,
+        backend=backend,
+        recipe="per_unit",
+        rules=[RULE],
+        state=folder / "state.json",
+        report=lambda line: None,
+        **settings,
+    )
+
+
+def batch_answer(custom_id: str, params: dict) -> str:
+    """The scripted coder, as an answer to a request in a batch."""
+    system = [{"role": "system", "content": params["system"][0]["text"]}]
+    return model(system + params["messages"])
+
+
+@pytest.fixture
+def api(monkeypatch: pytest.MonkeyPatch) -> FakeBatchAPI:
+    monkeypatch.setenv("KEY", "an-invented-key")
+    return FakeBatchAPI(batch_answer, polls=0)
+
+
+def test_the_lines_of_a_batch_wait_once_together(
+    api: FakeBatchAPI, tmp_path: Path, drive: Drive
+) -> None:
+    ledger = Ledger(tmp_path / "ledger.jsonl")
+    batches(api, tmp_path, ledger=ledger)
+    assert [len(body["requests"]) for body in api.created()] == [7, 4]
+    assert ledger.calls == 11
+    assert drive.waits.count("ledger.jsonl") == 2
+    assert drive.left()["ledger.jsonl"] == (tmp_path / "ledger.jsonl").read_bytes()
 
 
 # How to wait -------------------------------------------------------------------------------------
