@@ -1,9 +1,9 @@
 """Waiting for the drive, so that what reliacode writes survives a loss of power.
 
-What a program writes goes to the memory of the system first, and the drive gets it a little later.
-There it survives a program that stops, but not a loss of power. A ledger and the two kinds of
-state file say which calls were made and which batches were sent, so whatever they lose may be
-asked, and paid for, again. That is why they wait here until the drive has their data.
+The system keeps what a program writes in memory for a while before the drive gets it. That is safe
+when the program stops, but not when the power fails. A ledger and the two kinds of state file say
+which calls were made and which batches were sent, so whatever they lose could be asked, and paid
+for, again. That is why they wait here until the drive has their data.
 """
 
 import errno
@@ -12,7 +12,7 @@ from pathlib import Path
 
 try:
     import fcntl
-except ImportError:  # Windows has none
+except ImportError:  # pragma: no cover - Windows has none
     fcntl = None  # type: ignore[assignment]
 
 #: The errors that say that the data did not get to the drive. They always stop the run.

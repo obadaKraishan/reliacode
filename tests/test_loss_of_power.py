@@ -5,15 +5,28 @@ No test cuts the power. A stand-in for the drive keeps only what was waited for,
 loss of power would leave."""
 
 import errno
+import itertools
+import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
-from helpers import FakeBatchAPI, FakeClock
-from reliacode import AnthropicBackend, BatchRun, FakeBackend, Ledger, _disk, code_in_batches
+import reliacode
+from helpers import FIXTURES, NOON, FakeBatchAPI, FakeClock
+from reliacode import (
+    AnthropicBackend,
+    BackendError,
+    BatchRun,
+    FakeBackend,
+    Ledger,
+    _disk,
+    code_in_batches,
+)
 from state_case import CALLS, CODEBOOK, RECIPES, RULE, TEXTS, coded, model
 
 #: This system's own calls, which conftest.py turns off for the tests.
@@ -130,14 +143,32 @@ def test_a_line_reaches_the_ledger_before_its_text_is_finished(
 # Batches -----------------------------------------------------------------------------------------
 
 
-def batches(api: FakeBatchAPI, folder: Path, **settings: object) -> BatchRun:
-    clock = FakeClock()
+class LossOfPower(BaseException):
+    """The computer goes off. No code expects it, and nothing is written after it."""
+
+
+def batches(
+    api: FakeBatchAPI,
+    folder: Path,
+    at_request: Callable[[httpx.Request], object] = lambda request: None,
+    texts: dict[int | str, str] = TEXTS,
+    **settings: object,
+) -> BatchRun:
+    """A run in batches. ``at_request`` sees every request before the API does."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        at_request(request)
+        return api(request)
+
     backend = AnthropicBackend(
-        "claude-test-model", api_key_env="KEY", transport=api.transport, sleep=clock.sleep
+        "claude-test-model",
+        api_key_env="KEY",
+        transport=httpx.MockTransport(answer),
+        sleep=FakeClock().sleep,
     )
     return code_in_batches(
         CODEBOOK,
-        TEXTS,
+        texts,
         backend=backend,
         recipe="per_unit",
         rules=[RULE],
@@ -159,15 +190,119 @@ def api(monkeypatch: pytest.MonkeyPatch) -> FakeBatchAPI:
     return FakeBatchAPI(batch_answer, polls=0)
 
 
+def test_the_drive_knows_which_requests_go_out_before_they_do(
+    api: FakeBatchAPI, tmp_path: Path, drive: Drive
+) -> None:
+    def look(request: httpx.Request) -> None:
+        assert drive.has_everything()
+        if request.method == "POST":
+            sending = [one["custom_id"] for one in json.loads(request.read())["requests"]]
+            known = json.loads(drive.left()["state.json"])["unconfirmed"]
+            assert known["custom_ids"] == sending
+
+    batches(api, tmp_path, look, ledger=Ledger(tmp_path / "ledger.jsonl"))
+    assert drive.has_everything()
+    assert [len(body["requests"]) for body in api.created()] == [7, 4]
+
+
 def test_the_lines_of_a_batch_wait_once_together(
     api: FakeBatchAPI, tmp_path: Path, drive: Drive
 ) -> None:
     ledger = Ledger(tmp_path / "ledger.jsonl")
     batches(api, tmp_path, ledger=ledger)
-    assert [len(body["requests"]) for body in api.created()] == [7, 4]
     assert ledger.calls == 11
-    assert drive.waits.count("ledger.jsonl") == 2
-    assert drive.left()["ledger.jsonl"] == (tmp_path / "ledger.jsonl").read_bytes()
+    saved = ["state.json.partial", "the folder"]
+    sent = saved * 2  # before a batch goes out, and when its id has come back
+    read = ["ledger.jsonl", *saved]  # the ledger first: then the state file calls them recorded
+    assert drive.waits == ["the folder", *saved, *sent, *read, *sent, *read]
+
+
+def test_the_lines_read_before_an_error_wait_too(
+    api: FakeBatchAPI, tmp_path: Path, drive: Drive
+) -> None:
+    ledger = Ledger(tmp_path / "ledger.jsonl")
+    record = ledger.record
+
+    def failing(entry: object) -> None:
+        if ledger.calls == 3:
+            raise LossOfPower
+        record(entry)  # type: ignore[arg-type]
+
+    ledger.record = failing  # type: ignore[method-assign]
+    with pytest.raises(LossOfPower):
+        batches(api, tmp_path, ledger=ledger)
+    assert (tmp_path / "ledger.jsonl").read_bytes().count(b"\n") == 3
+    assert drive.has_everything()
+
+
+#: A run without a stop makes six requests: twice a batch, a look whether it ended, its results.
+@pytest.mark.parametrize("got_there", [False, True], ids=["before it goes out", "after it arrived"])
+@pytest.mark.parametrize("at", range(1, 7))
+def test_after_a_loss_of_power_nothing_is_sent_and_paid_twice(
+    at: int, got_there: bool, api: FakeBatchAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (whole := tmp_path / "whole").mkdir()
+    expected = batches(FakeBatchAPI(batch_answer, polls=0), whole).run.table()
+    (folder := tmp_path / "computer").mkdir()
+    drive = Drive(folder)
+    monkeypatch.setattr(_disk, "wait_for_drive", drive.wait)
+    count = itertools.count(1)
+
+    def cut(request: httpx.Request) -> None:
+        if next(count) == at:
+            if got_there:
+                api(request)
+            raise LossOfPower
+
+    with pytest.raises(LossOfPower):
+        batches(api, folder, cut, ledger=Ledger(folder / "ledger.jsonl"))
+    left = drive.left()
+    for path in folder.iterdir():
+        path.unlink()
+    for name, content in left.items():
+        (folder / name).write_bytes(content)
+
+    ledger = Ledger(folder / "ledger.jsonl")
+    found: dict[str, object] = {}
+    if at in (1, 4):  # a batch was going out: only the Console can tell whether it arrived
+        with pytest.raises(BackendError) as lost:
+            batches(api, folder, ledger=ledger)
+        assert lost.value.reason == "batch_unconfirmed"
+        found = {"adopt_batch": list(api.batches)[-1]} if got_there else {}
+        found = found or {"resubmit_unconfirmed": True}
+    run = batches(api, folder, ledger=ledger, **found)
+    assert run.run.table() == expected
+    sent = [one["custom_id"] for body in api.created() for one in body["requests"]]
+    assert len(sent) == len(set(sent)) == 11
+    assert sorted(line.custom_id for line in ledger.entries()) == sorted(sent)
+
+
+# What is written ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def real_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_disk, "fcntl", FCNTL)
+    monkeypatch.setattr(os, "fsync", FSYNC)
+
+
+@pytest.mark.usefixtures("real_calls")
+def test_the_waits_change_no_byte_of_the_files(
+    api: FakeBatchAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The version before the waits wrote the two fixtures, with the same calls. A test in
+    test_code_state.py does the same for the state file of code()."""
+    for module in (reliacode.backends, reliacode.coding, reliacode.batches):
+        monkeypatch.setattr(module, "utc_now", lambda: NOON)
+    texts = dict(list(TEXTS.items())[:4])
+    ledger = Ledger(tmp_path / "ledger.jsonl", clock=lambda: NOON)
+    coded(FakeBackend(model, tokens=(40, 6)), "per_unit", texts=texts, ledger=ledger)
+    batches(api, tmp_path, texts=texts, ledger=ledger)
+    for name, before in (
+        ("ledger.jsonl", "ledger_v3.jsonl"),
+        ("state.json", "batch_state_v1.json"),
+    ):
+        assert (tmp_path / name).read_bytes() == (FIXTURES / before).read_bytes()
 
 
 # How to wait -------------------------------------------------------------------------------------
@@ -253,11 +388,8 @@ def test_a_folder_that_cannot_be_opened_does_not_stop_a_run(
     _disk.wait_for_name(tmp_path / "run-state.json")
 
 
-def test_the_real_calls_of_this_system_work(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(_disk, "fcntl", FCNTL)
-    monkeypatch.setattr(os, "fsync", FSYNC)
+@pytest.mark.usefixtures("real_calls")
+def test_the_real_calls_of_this_system_work(tmp_path: Path) -> None:
     path = tmp_path / "run-state.json"
     for content in (b"the first\n", b"the second, which takes its place\n"):
         _disk.write_whole(path, content)

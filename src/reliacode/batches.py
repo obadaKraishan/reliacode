@@ -27,6 +27,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from reliacode import _disk
 from reliacode._state import beginning_of, state_path
 from reliacode.anthropic_backend import _BATCH_ID, AnthropicBackend, _results_gone
 from reliacode.backends import BackendError, utc_now
@@ -331,16 +332,17 @@ class _State:
         return cls(path, fingerprint, data)
 
     def save(self) -> None:
-        """Write the file in full, by way of a temporary file, so it is never half written."""
+        """Write the file in full, and wait until the drive has it. Otherwise a loss of power could
+        take away which batches were sent, and their requests would be sent and paid for again."""
         data = {
             "reliacode_batch_state": STATE_VERSION,
             "run": self.fingerprint,
             "batches": self.batches,
             "unconfirmed": self.unconfirmed,
         }
-        partial = self.path.with_name(self.path.name + ".partial")
-        partial.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-        os.replace(partial, self.path)
+        text = json.dumps(data, indent=1) + "\n"
+        content = text.replace("\n", os.linesep).encode("utf-8")  # as this system writes text
+        _disk.write_whole(self.path, content)
 
 
 class _Runner:
