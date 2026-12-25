@@ -18,6 +18,9 @@ import reliacode
 from helpers import FIXTURES, NOON, completion, yaml_text
 from reliacode import (
     AnthropicBackend,
+    BackendError,
+    Budget,
+    BudgetError,
     CodingRun,
     FakeBackend,
     Ledger,
@@ -230,6 +233,93 @@ def test_the_answers_in_the_file_are_not_recorded_again(state: Path, tmp_path: P
     assert ledger.calls == CALLS["per_variable"]
 
 
+# What an error says ------------------------------------------------------------------------------
+
+
+def failing(at: int, error: Exception) -> FakeBackend:
+    """The scripted coder, with an error in the place of answer number ``at``."""
+
+    def answer(messages: list[dict[str, str]]) -> str:
+        if len(backend.calls) == at:
+            raise error
+        return model(messages)
+
+    backend = FakeBackend(answer)
+    return backend
+
+
+def down() -> BackendError:
+    return BackendError("The server is down.", reason="no_server", endpoint="fake", status=503)
+
+
+@pytest.mark.parametrize(
+    ("recipe", "at", "words"),
+    [
+        ("per_variable", 1, None),
+        ("per_variable", 2, None),  # one of the two variables of the first text is finished
+        ("per_variable", 3, "1 of the 7 texts is finished, and its answers are"),
+        ("per_variable", 6, "1 of the 7 texts is finished, and its answers are"),
+        ("per_variable", 7, "2 of the 7 texts are finished, and their answers are"),
+        ("per_unit", 1, None),
+        ("per_unit", 11, "6 of the 7 texts are finished, and their answers are"),
+    ],
+)
+def test_a_backend_error_says_how_to_go_on(
+    recipe: str, at: int, words: str | None, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(state.parent)
+    with pytest.raises(BackendError) as caught:
+        coded(failing(at, down()), recipe, state=state.name)
+    assert str(caught.value) == "The server is down.\n" + (
+        f"{words} in run-state.jsonl. Once the problem is solved, make the same call again: it "
+        "asks only for the rest."
+        if words
+        else "No text is finished yet. Once the problem is solved, make the same call again."
+    )
+    error = caught.value
+    assert (error.reason, error.endpoint, error.status) == ("no_server", "fake", 503)
+    assert timeless(coded(FakeBackend(model), recipe, state=state.name)) == timeless(
+        coded(FakeBackend(model), recipe)
+    )
+
+
+def test_large_numbers_have_commas(state: Path) -> None:
+    texts = [f"Invented comment number {number}." for number in range(1200)]
+    with pytest.raises(BackendError, match=r"\n1,100 of the 1,200 texts are finished, and"):
+        coded(failing(1101, down()), texts=texts, variables="tone", state=state)
+
+
+def test_a_budget_error_says_so_too_and_still_brings_the_run(state: Path, tmp_path: Path) -> None:
+    path = tmp_path / "ledger.jsonl"
+    with pytest.raises(BudgetError) as without:
+        coded(FakeBackend(model), ledger=Ledger(path, budget=Budget(call_limit=7)))
+    path.unlink()
+    with pytest.raises(BudgetError) as caught:
+        coded(FakeBackend(model), ledger=Ledger(path, budget=Budget(call_limit=7)), state=state)
+    assert str(caught.value) == (
+        f"{without.value}\n2 of the 7 texts are finished, and their answers are in {state}. Once "
+        "the problem is solved, make the same call again: it asks only for the rest."
+    )
+    assert (caught.value.limit, caught.value.allowed, caught.value.used) == ("calls", 7, 7)
+    assert timeless(caught.value.run) == timeless(without.value.run)
+    # With the same budget, the same call stops at once. The run in the error did not get longer.
+    with pytest.raises(BudgetError) as again:
+        coded(FakeBackend([]), ledger=Ledger(path, budget=Budget(call_limit=7)), state=state)
+    stopped = again.value.run
+    assert stopped.started_at == caught.value.run.started_at
+    assert stopped.finished_at == stopped.results[-1].created_at
+    run = coded(FakeBackend(model), ledger=Ledger(path), state=state)
+    assert timeless(run) == timeless(coded(FakeBackend(model)))
+
+
+def test_without_a_state_file_an_error_is_as_it_was() -> None:
+    error = down()
+    with pytest.raises(BackendError) as caught:
+        coded(failing(7, error))
+    assert caught.value is error
+    assert error.args == ("The server is down.",)
+
+
 # A file from another run -------------------------------------------------------------------------
 
 
@@ -427,7 +517,7 @@ def test_the_settings_of_the_anthropic_backend_count(state: Path) -> None:
         'model: "fake-model" in the file, "claude-haiku-5-5" in this call',
     )
     state.unlink()
-    with pytest.raises(reliacode.BackendError):  # there is no key, so nothing can be asked
+    with pytest.raises(BackendError):  # there is no key, so nothing can be asked
         coded(ours, state=state)
     assert refused(state, AnthropicBackend("claude-haiku-5-5", effort="low")) == differs(
         'cache: "1h" in the file, not set in this call',
@@ -894,7 +984,7 @@ def test_no_text_and_no_key_gets_into_the_file(
         return server(request)
 
     backend = local(api_key_env="RELIACODE_TEST_API_KEY", transport=httpx.MockTransport(answer))
-    with pytest.raises(reliacode.BackendError):
+    with pytest.raises(BackendError):
         coded(backend, recipe, texts=texts, state=state)
     held = state.read_bytes()
     coded(backend, recipe, texts=texts, state=state)

@@ -29,7 +29,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from reliacode._state import StateFile
-from reliacode.backends import Backend, RequestParameters, Response, utc_now
+from reliacode.backends import Backend, BackendError, RequestParameters, Response, utc_now
 from reliacode.codebook import Codebook, Variable
 from reliacode.errors import describe
 from reliacode.ledger import BudgetError, Ledger, LedgerEntry, Outcome
@@ -727,13 +727,17 @@ def code(
 
     Raises:
         BackendError: the backend could not answer, for example because no server is running.
-            The run stops there, since the requests that follow would fail the same way.
+            The run stops there, since the requests that follow would fail the same way. With a
+            ``state`` file, the message says how many texts are finished and how to go on.
         BudgetError: the ledger's budget refused a call. The run stops before that call, and
             the error's ``run`` holds the results finished before the stop. A cost limit for
             a model with no price is refused before the first call, with no ``run``.
-        TypeError, ValueError: ``texts``, ``variables``, ``attempts``, ``ledger``, ``recipe``
-            or ``rules`` are not as described, or a rule's check fails or does not return True
-            or False.
+        TypeError, ValueError: ``texts``, ``variables``, ``attempts``, ``ledger``, ``recipe``,
+            ``rules`` or ``state`` are not as described, or a rule's check fails or does not
+            return True or False. A state file from another run is refused with a list of what
+            differs, and one with a broken line with the number of the line.
+        FileNotFoundError: the folder for the state file does not exist.
+        RuntimeError: another program has written to the state file during the run.
 
     Example:
         A backend with two scripted answers stands in for the model:
@@ -779,9 +783,12 @@ def code(
                 if saved is not None:
                     saved.add(task, finished)
             results.extend(finished)
-    except BudgetError as error:
-        run = plan.run(codebook, results, started)
-        error.run = run if saved is None else saved.dated(run)
+    except (BackendError, BudgetError) as error:
+        if isinstance(error, BudgetError):
+            run = plan.run(codebook, results, started)
+            error.run = run if saved is None else saved.dated(run)
+        if saved is not None:
+            saved.explain(error)
         raise
     run = plan.run(codebook, results, started)
     return run if saved is None else saved.dated(run)

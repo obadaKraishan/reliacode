@@ -298,6 +298,8 @@ All notable changes to this project are recorded here. The format follows
     give, for example because the check of a rule has changed.
   - Only one program can use a state file at a time. A run stops when another one has written to its
     file.
+  - With a state file, a `BackendError` or a `BudgetError` also says how many texts are finished,
+    where their answers are, and that the same call goes on.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

@@ -478,6 +478,19 @@ class StateFile:
         self._finished[task.unit, task.work.label] = results
         self._added = True
 
+    def explain(self, error: Exception) -> None:
+        """Say in the error that stopped the run how far it came, and how to go on."""
+        done, every = self._texts_finished(), len(self._plan.units)
+        words = "No text is finished yet. Once the problem is solved, make the same call again."
+        if done:
+            are, their = ("is", "its") if done == 1 else ("are", "their")
+            words = (
+                f"{done:,} of the {every:,} texts {are} finished, and {their} answers are in "
+                f"{self.path}. Once the problem is solved, make the same call again: it asks only "
+                "for the rest."
+            )
+        error.args = (f"{error}\n{words}", *error.args[1:])
+
     def dated(self, run: "CodingRun") -> "CodingRun":
         """The run, with the version that started it. When this call added nothing, the run ended
         with its last answer, and not now."""
