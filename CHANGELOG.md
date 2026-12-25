@@ -283,6 +283,13 @@ All notable changes to this project are recorded here. The format follows
   - One command makes every figure again, without a model and without the internet:
     `uv run python examples/economic-news/figures.py`. Among them are the paper's own figures for
     crowd coders and students.
+- `code()` goes on after a stop:
+  - `state="run-state.jsonl"` keeps every finished answer in a file as soon as it is there. The same
+    call with the same file asks only for what is missing. The result is that of a run without a
+    stop, apart from the times. A finished file gives the run back without a call. Without `state`,
+    nothing changes.
+  - The file holds the ids of the texts, the codes, the model's raw answers and the records of the
+    calls. It never holds a text or the key, but an answer can quote a text.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

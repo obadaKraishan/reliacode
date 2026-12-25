@@ -1,7 +1,67 @@
-"""State files, with which a run goes on after a stop."""
+"""State files, with which a run goes on after a stop, and the one of :func:`reliacode.code`.
 
+That file is text, with one JSON object per line. The first line describes the run, in a form that
+a person can read. Every other line is one finished text and variable, or one finished text with
+one call per text: its codes, and the full record of every answer. A line is on the disk before
+the next text is asked.
+
+The file never holds a text or a key. It holds the model's answers as they came, and an answer can
+quote a text.
+
+When a run goes on, the answers in the file go through the same check as fresh answers, so the
+results are those of a run without a stop.
+"""
+
+import hashlib
+import json
+import logging
 import os
+from collections.abc import Iterable, Mapping
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
+
+from reliacode.anthropic_backend import AnthropicBackend
+from reliacode.backends import (
+    OpenAICompatibleBackend,
+    Response,
+    _check_base_url,
+    _refuse_credential_fields,
+)
+
+if TYPE_CHECKING:  # coding.py imports this module
+    from reliacode.codebook import Codebook
+    from reliacode.coding import CodingResult, CodingRun, _Plan, _UnitTask, _VariableTask
+
+logger = logging.getLogger(__name__)
+
+#: Version of the format of code()'s state file.
+STATE_VERSION = 1
+#: The settings looked for on a backend that is not one of reliacode's own.
+_SETTINGS = (
+    "base_url",
+    "endpoint",
+    "model",
+    "temperature",
+    "seed",
+    "max_tokens",
+    "structured_output",
+    "extra_body",
+    "api_version",
+    "thinking",
+    "effort",
+    "cache",
+)
 
 
 def state_path(state: object, example: str) -> Path:
@@ -18,3 +78,228 @@ def state_path(state: object, example: str) -> Path:
             f"The folder for the state file does not exist: {path.parent}. Create it first."
         )
     return path
+
+
+# What the lines hold ------------------------------------------------------------------------------
+
+
+class _Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class _SavedCodebook(_Record):
+    name: str
+    version: str | None
+    hash: str
+
+
+class _SavedTexts(_Record):
+    """How many texts there are, with one hash for all the ids and one for the ids and words."""
+
+    number: int
+    ids: str
+    words: str
+
+
+class _SavedRule(_Record):
+    text: str
+    variables: tuple[str, ...]
+
+
+class _SavedRun(_Record):
+    """Everything that decides what is asked, and how an answer becomes a code."""
+
+    codebook: _SavedCodebook
+    texts: _SavedTexts
+    variables: tuple[str, ...]
+    recipe: str
+    rules: tuple[_SavedRule, ...]
+    attempts: int
+    prompts: tuple[str, ...]
+    backend: dict[str, Any]
+
+
+class _FirstLine(_Record):
+    reliacode_coding_state: Literal[1]
+    started_at: AwareDatetime
+    reliacode_version: str
+    run: _SavedRun
+
+    @field_validator("started_at")
+    @classmethod
+    def _in_utc(cls, value: datetime) -> datetime:
+        return value.astimezone(timezone.utc)
+
+
+class _FinishedLine(_Record):
+    """One finished task: a text and a variable, or a text with one call for all its variables."""
+
+    unit: StrictStr | StrictInt  # 1 and "1" are two ids
+    codes: dict[str, str | None]
+    responses: tuple[Response, ...] = Field(min_length=1)
+
+
+def _first_line(
+    plan: "_Plan", codebook: "Codebook", backend: object, started: datetime
+) -> _FirstLine:
+    from reliacode import __version__  # here, because the package imports this module
+
+    return _FirstLine(
+        reliacode_coding_state=STATE_VERSION,
+        started_at=started,
+        reliacode_version=__version__,
+        run=_SavedRun(
+            codebook=_SavedCodebook(
+                name=codebook.name, version=codebook.version, hash=plan.codebook_hash
+            ),
+            texts=_SavedTexts(
+                number=len(plan.units),
+                ids=_one_hash(unit for unit, _ in plan.units),
+                words=_one_hash([unit, text] for unit, text in plan.units),
+            ),
+            variables=tuple(plan.names),
+            recipe=plan.recipe,
+            rules=tuple(_SavedRule(text=r.text, variables=r.variables) for r in plan.rules),
+            attempts=plan.attempts,
+            prompts=tuple(prompt.hash for prompt in plan.prompts.values()),
+            backend=_settings_of(backend),
+        ),
+    )
+
+
+def _one_hash(items: Iterable[object]) -> str:
+    """One hash for all the items. Their order does not count: it changes no answer."""
+    each = sorted(hashlib.sha256(json.dumps(item).encode("ascii")).digest() for item in items)
+    return "sha256:" + hashlib.sha256(b"".join(each)).hexdigest()
+
+
+def _settings_of(backend: object) -> dict[str, Any]:
+    """The backend's class, and its settings that can change an answer. Of a backend that is not
+    one of reliacode's own, the settings with a known name are taken as far as it has them."""
+    settings: dict[str, Any] = {"class": type(backend).__name__}
+    if isinstance(backend, (OpenAICompatibleBackend, AnthropicBackend)):
+        return settings | backend._settings()
+    for name in _SETTINGS:
+        try:
+            value = _plain(name, getattr(backend, name, None))
+        except Exception:  # not a plain value, or a property that fails
+            continue
+        if value is not None:
+            settings[name] = value
+    return settings
+
+
+def _plain(name: str, value: object) -> Any:
+    """A setting as JSON holds it, or ``None``. An address with a login or a query, or a field that
+    looks like a credential, raises an error, so that no key can get into the file."""
+    if name in ("base_url", "endpoint"):
+        _check_base_url(value)
+    elif name in ("extra_body", "thinking") and isinstance(value, Mapping):
+        _refuse_credential_fields(value, ValueError)
+        value = dict(value)
+    elif not isinstance(value, (str, int, float)):
+        return None
+    return json.loads(json.dumps(value, allow_nan=False))
+
+
+def _as_line(record: _Record) -> bytes:
+    data = record.model_dump(mode="json")
+    try:
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        return text.encode("utf-8") + b"\n"
+    except UnicodeEncodeError:  # half of an emoji, which UTF-8 cannot hold and an escape can
+        return json.dumps(data, separators=(",", ":")).encode("ascii") + b"\n"
+
+
+# The file -----------------------------------------------------------------------------------------
+
+
+class StateFile:
+    """The state file of one call of :func:`reliacode.code`.
+
+    Attributes:
+        path: the file, as the call named it.
+        started_at: when the run first started, in UTC.
+    """
+
+    def __init__(self, path: Path, first: _FirstLine, plan: "_Plan", size: int) -> None:
+        self.path = path
+        self.started_at = first.started_at
+        self._version = first.reliacode_version
+        self._plan = plan
+        self._size = size  # the file's, after this call last read or wrote it
+        self._finished: dict[tuple[str | int, str], list[CodingResult]] = {}
+        self._added = False
+
+    @classmethod
+    def open(
+        cls,
+        state: object,
+        plan: "_Plan",
+        codebook: "Codebook",
+        backend: object,
+        started: datetime,
+    ) -> "StateFile":
+        """Read the file that a stopped run left, or start the file of a new run."""
+        path = state_path(state, "run-state.jsonl")
+        first = _first_line(plan, codebook, backend, started)
+        held = path.read_bytes() if path.exists() else b""
+        if not held:
+            line = _as_line(first)
+            _write_whole(path, line)
+            return cls(path, first, plan, len(line))
+        lines = held.splitlines()
+        saved = _FirstLine.model_validate(json.loads(lines[0]))
+        if saved.run != first.run:
+            raise ValueError(f"The state file {path} belongs to another run.")
+        opened = cls(path, saved, plan, len(held))
+        opened._read(lines[1:], codebook)
+        return opened
+
+    def _read(self, lines: list[bytes], codebook: "Codebook") -> None:
+        """Put the answers in the file through the check that a fresh answer goes through."""
+        kept = {}
+        for raw in lines:
+            line = _FinishedLine.model_validate(json.loads(raw))
+            kept[line.unit, "+".join(line.codes)] = line
+        for task in self._plan.tasks(codebook):
+            line = kept.get((task.unit, task.work.label))
+            if line is not None:
+                for response in line.responses:
+                    task.take(response, record=False)
+                self._finished[task.unit, task.work.label] = task.results()
+
+    def results_of(self, task: "_VariableTask | _UnitTask") -> "list[CodingResult] | None":
+        """The task's results, if its answers are in the file."""
+        return self._finished.get((task.unit, task.work.label))
+
+    def add(self, task: "_VariableTask | _UnitTask", results: "list[CodingResult]") -> None:
+        """Add a finished task as one line, and wait until it is on the disk."""
+        codes = {result.variable: result.code for result in results}
+        line = _as_line(_FinishedLine(unit=task.unit, codes=codes, responses=task.responses))
+        with self.path.open("ab") as file:
+            file.write(line)
+            file.flush()
+            os.fsync(file.fileno())
+        self._size += len(line)
+        self._finished[task.unit, task.work.label] = results
+        self._added = True
+
+    def dated(self, run: "CodingRun") -> "CodingRun":
+        """The run, with the version that started it. When this call added nothing, the run ended
+        with its last answer, and not now."""
+        changes: dict[str, Any] = {"reliacode_version": self._version}
+        if not self._added:
+            times = [answer.created_at for result in run.results for answer in result.responses]
+            changes["finished_at"] = max([self.started_at, *times])
+        return run.model_copy(update=changes)
+
+
+def _write_whole(path: Path, content: bytes) -> None:
+    """Write a file in full, by way of a file beside it, so that it is never half written."""
+    partial = path.with_name(path.name + ".partial")
+    with partial.open("wb") as file:
+        file.write(content)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(partial, path)
