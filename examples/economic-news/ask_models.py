@@ -175,8 +175,8 @@ def keep(model: str) -> None:
     if "state" in record:
         record["state"] = "state.json"  # the name of the file, without this computer's folders
     lines = (folder / "ledger.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
-    started = datetime.fromisoformat(run["started_at"])
-    test = [line for line in lines if datetime.fromisoformat(json.loads(line)["at"]) < started]
+    started = moment(run["started_at"])
+    test = [line for line in lines if moment(json.loads(line)["at"]) < started]
     there = RESULTS / folder_of(model)
     there.mkdir(parents=True, exist_ok=True)
     for name, text in (
@@ -186,6 +186,11 @@ def keep(model: str) -> None:
     ):
         (there / f"{name}.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
     print(f"In {there}. Answers left out because they held more than a code: {left_out:,}.")
+
+
+def moment(text: str) -> datetime:
+    """A time in a record. The "Z" at its end means UTC, which Python 3.10 cannot read."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
 def only_codes(results: list[dict]) -> int:
