@@ -7,7 +7,6 @@ import io
 import itertools
 import json
 import re
-import shutil
 from pathlib import Path
 
 import httpx
@@ -15,6 +14,7 @@ import pytest
 
 import reliacode
 from helpers import FakeBatchAPI, anthropic_message
+from study_scripts import copy_examples
 
 ROOT = Path(__file__).parent.parent
 FULL = (ROOT / "docs" / "backends.md").read_text(encoding="utf-8")
@@ -85,7 +85,7 @@ def invented_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> InventedAPI
 
     monkeypatch.setattr(httpx, "Client", client)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-for-the-docs")
-    shutil.copytree(ROOT / "examples", tmp_path / "examples")
+    copy_examples(tmp_path)
     monkeypatch.chdir(tmp_path)  # the examples write ledger.jsonl and run-state.json here
     return api
 

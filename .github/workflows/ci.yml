@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -40,6 +40,81 @@ jobs:
 
       - name: Test (pytest)
         run: uv run pytest --cov=reliacode --cov-report=term-missing
+
+  # The lock file has one version of each package. pyproject.toml allows many more, and a user gets
+  # any of them. So the tests also run with the lowest and with the newest, without the lock file.
+  versions:
+    name: ${{ matrix.versions }} versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - versions: Oldest
+            python-version: "3.10"
+            resolution: lowest-direct
+          - versions: Newest
+            python-version: "3.15"
+            resolution: highest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install the project with these versions
+        run: |
+          uv venv
+          uv pip install --resolution ${{ matrix.resolution }} --editable . --group dev
+          uv pip list
+
+      - name: Test (pytest)
+        run: uv run --no-sync pytest
+
+      # The tests above run the source as it lies here. A user gets the built package.
+      - name: Follow the quickstart with the built package
+        if: matrix.versions == 'Newest'
+        env:
+          RELIACODE_DIST: dist
+        run: |
+          uv build --wheel
+          uv run --no-sync pytest -rP tests/test_quickstart_installed.py
+
+  # Python 3.14, because from 3.15 on Python reads every file as UTF-8 by itself. On Windows that would
+  # hide a place where reliacode forgot to ask for it.
+  systems:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-latest
+          - system: macOS
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv and Python 3.14
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.14"
+
+      - name: Install the project
+        run: uv sync --locked
+
+      - name: Test (pytest), and say why a test was skipped
+        run: uv run pytest -rs
+
+      - name: Follow the quickstart with the built package
+        env:
+          RELIACODE_DIST: dist
+        run: |
+          uv build --wheel
+          uv run pytest -rP tests/test_quickstart_installed.py
 
   latex:
     name: LaTeX

@@ -2,12 +2,12 @@
 after a stop run, and print what the page says they print. The HTTP example answers from a mock
 server: no request leaves the test."""
 
+import ast
 import contextlib
 import io
 import itertools
 import json
 import re
-import shutil
 import textwrap
 from pathlib import Path
 
@@ -17,6 +17,7 @@ import pytest
 import reliacode
 from helpers import completion
 from reliacode import FakeBackend, Ledger, code, load_codebook
+from study_scripts import copy_examples
 
 ROOT = Path(__file__).parent.parent
 # The section on Anthropic's own API has its own test (tests/test_docs_anthropic.py).
@@ -55,7 +56,7 @@ def mock_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict]:
         return real_client(transport=httpx.MockTransport(answer), **settings)
 
     monkeypatch.setattr(httpx, "Client", client)
-    shutil.copytree(ROOT / "examples", tmp_path / "examples")
+    copy_examples(tmp_path)
     monkeypatch.chdir(tmp_path)  # an example writes run-state.jsonl here
     return bodies
 
@@ -82,6 +83,20 @@ def test_each_example_prints_what_the_page_shows(mock_server: list[dict]) -> Non
     state = Path("run-state.jsonl").read_text(encoding="utf-8")
     for unit, text in namespace["comments"].items():
         assert f'"unit":"{unit}"' in state and text not in state
+
+
+def test_the_table_has_every_reason_of_a_backend_error() -> None:
+    table = DOC[DOC.index("| `reason` |") :].split("\n\n")[0]
+    rows = [row.split("|")[1] for row in table.splitlines()[2:]]
+    given = {
+        word.value.value
+        for file in Path(reliacode.__file__).parent.glob("*.py")
+        for call in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+        if isinstance(call, ast.Call) and getattr(call.func, "id", None) == "BackendError"
+        for word in call.keywords
+        if word.arg == "reason" and isinstance(word.value, ast.Constant)
+    }
+    assert set(re.findall(r"`(\w+)`", "".join(rows))) == given
 
 
 def test_the_anthropic_backend_on_the_page_is_valid_and_sends_nothing_when_made() -> None:

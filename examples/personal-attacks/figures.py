@@ -19,6 +19,7 @@ import io
 import json
 import os
 import random
+import re
 from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -811,9 +812,17 @@ def differences(new: object, old: object, name: str = "") -> list[str]:
     return [f"{name.removeprefix(' / ')}: {new}, but {old} in results/"]
 
 
-def without_version(text: str, version: str) -> str:
-    """The text without the version of reliacode that wrote it, the only thing that may change."""
-    return text.replace(f"reliacode {version}", "reliacode")
+#: A version of reliacode. If there are several, each has its part of the work after it.
+PART = "(?:coding|agreement|prevalence)"
+VERSION = rf"\d(?:[\w.+!-]*\w)?(?: \({PART}(?:, {PART})*\))?"
+#: Where a text names them: "with reliacode 0.1.0 (coding) and 0.1.1 (agreement, prevalence)". In a
+#: table, they are in the next cell.
+VERSIONS = re.compile(rf"(with reliacode(?: \|)?) {VERSION}(?:(?:, | and ){VERSION})*")
+
+
+def without_version(text: str) -> str:
+    """The text without the versions of reliacode behind it, the only thing that may change."""
+    return VERSIONS.sub(r"\1", text)
 
 
 def main() -> None:
@@ -833,12 +842,15 @@ def main() -> None:
         print(f"Written to {RESULTS}.")
         return
     record = json.loads(saved_figures.read_text(encoding="utf-8"))
+    if record["reliacode_version"] != reliacode.__version__:
+        print(
+            f"reliacode {record['reliacode_version']} wrote the texts in results/, and this is "
+            f"{reliacode.__version__}. They are compared without the version."
+        )
     wrong = differences(figures, record["figures"])
     for name, text in files.items():
         there = (RESULTS / name).read_text(encoding="utf-8")
-        same = without_version(text, reliacode.__version__) == without_version(
-            there, record["reliacode_version"]
-        )
+        same = without_version(text) == without_version(there)
         wrong += [] if same else [f"{name} is not the same as in results/"]
     if wrong:
         raise SystemExit("Not every figure is the committed one:\n" + "\n".join(wrong))

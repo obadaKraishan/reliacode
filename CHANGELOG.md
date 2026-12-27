@@ -369,6 +369,30 @@ All notable changes to this project are recorded here. The format follows
   computer got even the requests to `localhost`, with the texts in them. Both backends now go
   straight there, and `NO_PROXY` is not needed for it. Requests to any other address go through the
   proxy as before.
+- The tests no longer copy the texts that you have downloaded for a case study. Before, each run
+  left copies of them in your computer's folder for temporary files.
+- `figures.py` of both case studies also works with a later version of reliacode than the one that
+  wrote the texts in `results/`. A methods text names the version, so the script compares the texts
+  without it and says so in one line. Any other difference is still an error.
+- With Python 3.10 and pydantic 2.6 to 2.10, a mistake in a codebook ended in a `TypeError`. Now it
+  gives the list of problems in plain words there too.
+- `import reliacode` no longer prints four warnings with pydantic 2.6 to 2.9. They were about fields
+  such as `model_requested`, and nothing was wrong.
+- The checks on GitHub now cover Python 3.14 and 3.15 too, the lowest and the newest versions of the
+  packages that reliacode needs, and Windows and macOS. The package says that it runs on any system.
+- When the proxy of your computer refuses a request, the error says so in plain words, and whom to
+  ask. Before, it was only `403 Forbidden`, as if the API key were refused. The new error gives the
+  proxy's answer but never its address, which can hold a password. Its `reason` is `proxy_refused`.
+  - A state file keeps the answers from before, as after any stop.
+  - `code_in_batches()` no longer asks you to look for such a batch in the Claude Console, because
+    Anthropic never got it.
+- The quickstart works on Windows as Windows is delivered. PowerShell can refuse the line that turns
+  on the environment, so the page now starts in the Command Prompt. The checks on GitHub follow the
+  page on Windows, macOS and Linux, with the built package.
+- When the variable for an API key is not set, the error names the line that sets it on your system.
+  On Windows it said `export`, which Windows does not know.
+- On Windows, too, the last state file of `code_in_batches()` is there after a loss of power. Before,
+  the one before it could come back, and then a batch would have been sent and paid for twice.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

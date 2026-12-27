@@ -19,6 +19,10 @@ from reliacode import backends, coding
 
 PAGE = (Path(__file__).parent.parent / "docs" / "quickstart.md").read_text(encoding="utf-8")
 PYTHON = re.findall(r"```python\n(.*?)```", PAGE, flags=re.DOTALL)
+#: Each block of Python with what the page shows after it: a block of text, or a quoted text.
+SHOWN = re.findall(
+    r"```python\n(.*?)```\n\n(?:```text\n(.*?)```|((?:>[^\n]*\n)+))", PAGE, flags=re.DOTALL
+)
 #: The files a reader saves, by the name that the page gives before each.
 FILES = dict(
     re.findall(r"`([\w-]+\.\w+)`[^`]*:\n\n```(?:yaml|csv)\n(.*?)```", PAGE, flags=re.DOTALL)
@@ -41,22 +45,31 @@ def answers() -> dict[str, str]:
     return {row["text"]: codes[row["id"]] for row in comments}
 
 
+def unquoted(text: str) -> str:
+    """A quoted text of the page, without the marks at its lines."""
+    return re.sub(r"^> ?", "", text, flags=re.MULTILINE)
+
+
+def reply(request: bytes) -> dict[str, object]:
+    """What the server answers to a request: the code that the page shows for its comment."""
+    messages = json.loads(request)["messages"]
+    comment = messages[-1]["content"].removeprefix("Text to code:\n\n")
+    # A token for every four characters is a usual rule of thumb.
+    usage = {"prompt_tokens": sum(len(m["content"]) for m in messages) // 4}
+    usage["completion_tokens"] = 9
+    text = json.dumps({"code": answers()[comment]})
+    return completion(text, model="granite4:3b", usage=usage)
+
+
 def do_the_quickstart(folder: Path, patch: pytest.MonkeyPatch) -> Done:
     """Follow the page in ``folder``, on the day the page shows and with reliacode 0.1.0."""
     for name, text in FILES.items():
         (folder / name).write_text(text, encoding="utf-8")
-    model = answers()
     requests: list[httpx.Request] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        messages = json.loads(request.content)["messages"]
-        comment = messages[-1]["content"].removeprefix("Text to code:\n\n")
-        # A token for every four characters is a usual rule of thumb.
-        usage = {"prompt_tokens": sum(len(m["content"]) for m in messages) // 4}
-        usage["completion_tokens"] = 9
-        text = json.dumps({"code": model[comment]})
-        return httpx.Response(200, json=completion(text, model="granite4:3b", usage=usage))
+        return httpx.Response(200, json=reply(request.content))
 
     client = httpx.Client
     patch.setattr(

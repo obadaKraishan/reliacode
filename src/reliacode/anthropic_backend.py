@@ -22,6 +22,7 @@ import httpx
 
 from reliacode.backends import (
     _FIRST_WAIT,
+    _FROM_A_PROXY,
     _KEY_CHARACTERS,
     _LOCAL_HOSTS,
     _LONGEST_RETRY_AFTER,
@@ -42,6 +43,8 @@ from reliacode.backends import (
     _check_whole,
     _count,
     _http_client,
+    _no_key,
+    _proxy_refused,
     _refuse_credential_fields,
     _retry_after,
     _said,
@@ -378,6 +381,8 @@ class AnthropicBackend:
                     return
             except httpx.ConnectError as exc:
                 raise self._no_server(exc, key) from None
+            except httpx.ProxyError as exc:
+                raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
                 raise self._gave_up(None, exc, 1, 0.0, key) from None
 
@@ -410,6 +415,8 @@ class AnthropicBackend:
                 answer = self._client.request(method, url, json=body, headers=headers)
             except httpx.ConnectError as exc:
                 raise self._no_server(exc, key) from None
+            except httpx.ProxyError as exc:
+                raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
                 if not retry_lost:
                     raise self._gave_up(None, exc, 1, 0.0, key) from None
@@ -435,15 +442,7 @@ class AnthropicBackend:
         name = self.api_key_env
         value = os.environ.get(name)
         if value is None or not value.strip():
-            state = "is not set" if value is None else "is set but empty"
-            raise BackendError(
-                f"The environment variable {name} {state}, so there is no API key to send to "
-                f"{self.endpoint}. Set it before you start Python, for example with "
-                f"export {name}=... in a terminal, or load it from a .env file that you never "
-                "share. Do not write the key into your code.",
-                reason="missing_key",
-                endpoint=self.endpoint,
-            )
+            raise _no_key(name, value, self.endpoint)
         key = value.strip()
         if not _KEY_CHARACTERS.fullmatch(key):
             raise BackendError(
@@ -582,6 +581,8 @@ class AnthropicBackend:
     def _refused(self, answer: httpx.Response, key: str | None) -> BackendError:
         """The error for an answer that is a redirect or a refusal (status 300 to 499)."""
         status = answer.status_code
+        if status == _FROM_A_PROXY:
+            return _proxy_refused(str(status), self.base_url, self.endpoint)
         message = _server_message(answer, key)
         said = _said(answer, key).replace("The server said", "The API said")
         said = said.replace("The server gave no reason", "The API gave no reason")

@@ -44,6 +44,9 @@ give the backend the variable's *name*. Set the variable in a terminal before yo
 export OPENROUTER_API_KEY=...   # the key from your OpenRouter account
 ```
 
+On Windows, write `set OPENROUTER_API_KEY=...` in the Command Prompt, or
+`$env:OPENROUTER_API_KEY="..."` in PowerShell.
+
 ```python
 backend = reliacode.OpenAICompatibleBackend(
     "https://openrouter.ai/api/v1",
@@ -407,6 +410,7 @@ follow would fail the same way. The answers from before the stop are kept only i
 | `reason` | What happened | What to try |
 |---|---|---|
 | `no_server` | Nothing answers at the address | Start the server (for Ollama, `ollama serve`), or check `base_url` |
+| `proxy_refused` | The proxy of your computer refused the request, so no server got it | Ask the people who run your network to let requests to the address through |
 | `model_not_found` | The server has no model with that name | `ollama list` and `ollama pull`, or the service's list of models |
 | `no_endpoint` | The address has no chat completions endpoint | `base_url` usually ends in `/v1` |
 | `missing_key`, `bad_key` | The key variable is not set, is empty, or holds characters a key cannot have | Set the variable before starting Python |

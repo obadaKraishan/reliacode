@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from personal_attacks_case import CASE, RECORD, Ollama, ask_models, figures, load
-from study_scripts import strings
+from study_scripts import note_version, strings
 
 Group = figures.Group
 
@@ -291,7 +291,7 @@ def test_the_script_writes_every_figure_and_finds_them_again(
 ) -> None:
     monkeypatch.setattr("sys.argv", ["figures.py", "--write"])
     figures.main()
-    made = {str(path.relative_to(small_study)) for path in small_study.rglob("*.*")}
+    made = {path.relative_to(small_study).as_posix() for path in small_study.rglob("*.*")}
     assert {"figures.json", "tables.md", "model_codes.csv"} <= made
     assert {"granite4-3b/methods.md", "gpt-oss-20b/supplement.md"} <= made
     monkeypatch.setattr("sys.argv", ["figures.py"])
@@ -415,12 +415,10 @@ def test_the_committed_alphas_over_all_codes_are_those_of_the_formula() -> None:
 
 
 def test_the_committed_tables_and_methods_texts_follow_from_the_figures() -> None:
-    version = json.loads((figures.RESULTS / "figures.json").read_text(encoding="utf-8"))
+    note_version(figures)
     for name, made in figures.all_files(RECORD).items():
         there = (figures.RESULTS / name).read_text(encoding="utf-8")
-        assert figures.without_version(made, figures.reliacode.__version__) == (
-            figures.without_version(there, version["reliacode_version"])
-        ), name
+        assert figures.without_version(made) == figures.without_version(there), name
 
 
 @pytest.mark.parametrize("model", figures.MODELS)

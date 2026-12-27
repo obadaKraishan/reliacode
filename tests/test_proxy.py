@@ -1,4 +1,5 @@
-"""A request to this computer never goes through a proxy. A request to any other address still does.
+"""A request to this computer never goes through a proxy. A request to any other address still does,
+and when the proxy refuses it, the user learns that no server got it.
 
 Two servers on this computer take part. One answers as a model would, and the other plays the proxy.
 Both keep what they were asked. Nothing leaves the computer: only these two servers can be reached,
@@ -7,6 +8,7 @@ and only a name of this computer can be looked up."""
 import json
 import socket
 import threading
+import traceback
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -17,7 +19,7 @@ import httpx
 import pytest
 
 import reliacode
-from helpers import NetworkBlockedError, anthropic_message, completion
+from helpers import MINIMAL, NetworkBlockedError, anthropic_message, completion
 
 #: The real function, kept before the tests block it.
 CONNECT = socket.socket.connect
@@ -52,6 +54,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers["Content-Length"])).decode()
         self.server.asked.append((self.path, TEXT in body))
+        if self.server.refusal is not None and len(self.server.asked) > self.server.lets_through:
+            return self.refuse()
         message = anthropic_message if self.path.endswith("/messages") else completion
         answer = json.dumps(message(self.server.answer)).encode()
         self.send_response(200)
@@ -60,19 +64,32 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(answer)
 
+    def do_CONNECT(self) -> None:
+        """For an https address, a proxy is first asked for a way to the server."""
+        self.server.asked.append((self.path, False))
+        self.refuse()
+
+    def refuse(self) -> None:
+        self.send_response(*self.server.refusal)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def log_message(self, *args: object) -> None:
         """Nothing goes to the screen."""
 
 
 class LocalServer(ThreadingTCPServer):
     """A server on this computer. ``asked`` has the path of each request, and whether it held the
-    text. A proxy gets the whole address as the path."""
+    text. A proxy gets the whole address as the path. With a ``refusal``, a status and the words
+    after it, it refuses every request after the first ones that it ``lets_through``."""
 
     daemon_threads = True
 
     def __init__(self, answer: str) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.answer = answer
+        self.refusal: tuple[int, str] | None = None
+        self.lets_through = 0
         self.asked: list[tuple[str, bool]] = []
         self.port = self.server_address[1]
         threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
@@ -106,9 +123,9 @@ def servers(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[LocalServer, Loca
         yield model, proxy
 
 
-def ask(kind: type, address: str) -> str:
+def ask(kind: type, address: str, **more: object) -> str:
     """Ask the model at an address about the text, and say where the answer came from."""
-    settings = {"base_url": address, "model": "tiny-model", "max_retries": 0}
+    settings = {"base_url": address, "model": "tiny-model", "max_retries": 0} | more
     if kind is reliacode.AnthropicBackend:
         settings["api_key_env"] = "TEST_KEY"
     else:
@@ -166,3 +183,134 @@ def test_a_certificate_of_its_own_counts_for_a_server_on_this_computer_too(
         )
     reliacode.OpenAICompatibleBackend(f"https://{host}:8443/v1", "tiny-model")
     assert {len(context.get_ca_certs()) for context in made} == {1}
+
+
+# A proxy that refuses ---------------------------------------------------------------------------
+
+PASSWORD = "a-made-up-password"
+#: What the user reads, and then what they read when the proxy asks who they are.
+REFUSED = (
+    "The request to {base_url} did not reach the model's server. This computer sends its requests "
+    "through a proxy, and the proxy refused to pass this one on ({answer}). Your key and the model "
+    "are not the cause. Ask the people who run your network, such as your university's IT help "
+    "desk, to let requests to models.example.org through."
+)
+WANTS_A_LOGIN = (
+    "The request to {base_url} did not reach the model's server. This computer sends its requests "
+    "through a proxy, and the proxy refused to pass this one on ({answer}): it wants a user name "
+    "and a password, or it did not accept the ones it got. Your key and the model are not the "
+    "cause. Ask the people who run your network, such as your university's IT help desk, how to "
+    "sign in to the proxy."
+)
+BASE_URL = {
+    reliacode.OpenAICompatibleBackend: "://models.example.org/v1",
+    reliacode.AnthropicBackend: "://models.example.org",
+}
+
+
+def refused(kind: type, scheme: str, **more: object) -> reliacode.BackendError:
+    """Ask the model, and give the error. Its reason says that no server got the request."""
+    with pytest.raises(reliacode.BackendError) as caught:
+        ask(kind, f"{scheme}://models.example.org", max_retries=3, **more)
+    error = caught.value
+    assert (error.reason, error.status) == ("proxy_refused", None)
+    assert error.endpoint == f"{scheme}://models.example.org{PATHS[kind]}"
+    return error
+
+
+@pytest.mark.parametrize("kind", PATHS)
+@pytest.mark.parametrize(
+    ("status", "answer", "words"),
+    [
+        (403, "403 Forbidden", REFUSED),
+        (407, "407 Proxy Authentication Required", WANTS_A_LOGIN),
+        (502, "502 Bad Gateway", REFUSED),
+        (599, "599", REFUSED),
+    ],
+)
+def test_a_proxy_that_refuses_is_named_without_its_address(
+    status: int,
+    answer: str,
+    words: str,
+    kind: type,
+    servers: tuple[LocalServer, LocalServer],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The address can hold a password. The proxy can say anything, so its own words stay out."""
+    model, proxy = servers
+    address = f"127.0.0.1:{proxy.port}"
+    proxy.refusal = (status, f"{address} refuses someone:{PASSWORD}")
+    monkeypatch.setenv("HTTPS_PROXY", f"http://someone:{PASSWORD}@{address}")
+    error = refused(kind, "https")
+    assert str(error) == words.format(base_url=f"https{BASE_URL[kind]}", answer=answer)
+    shown = "".join(traceback.format_exception(error)) + repr(error) + repr(vars(error))
+    assert PASSWORD not in shown and address not in shown
+    assert proxy.asked == [("models.example.org:443", False)]  # asked once, and without the text
+    assert model.asked == []
+
+
+@pytest.mark.parametrize("kind", PATHS)
+def test_a_proxy_that_wants_a_password_is_known_at_an_http_address_too(
+    kind: type, servers: tuple[LocalServer, LocalServer], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """There, a refusal comes as if the server had sent it. But no model's server sends 407."""
+    _, proxy = servers
+    proxy.refusal = (407, "Sign in first")
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.port}")
+    assert str(refused(kind, "http")) == WANTS_A_LOGIN.format(
+        base_url=f"http{BASE_URL[kind]}", answer="407 Proxy Authentication Required"
+    )
+    assert len(proxy.asked) == 1
+
+
+@pytest.mark.parametrize("kind", PATHS)
+@pytest.mark.parametrize(
+    ("said", "words"),
+    [
+        ("Proxy Server could not connect: Connection refused.", REFUSED),
+        ("Invalid username/password", WANTS_A_LOGIN),
+        ("Requested GSSAPI from proxy server, but got USERNAME/PASSWORD.", WANTS_A_LOGIN),
+    ],
+)
+def test_a_refusal_without_a_status_is_given_as_httpx_words_it(
+    said: str, words: str, kind: type, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A SOCKS proxy sends no words of its own."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ProxyError(said)
+
+    monkeypatch.setenv("TEST_KEY", "not-a-real-key")
+    assert str(refused(kind, "https", transport=httpx.MockTransport(refuse))) == words.format(
+        base_url=f"https{BASE_URL[kind]}", answer=said.removesuffix(".")
+    )
+
+
+def test_a_run_goes_on_when_the_proxy_lets_it_through_again(
+    servers: tuple[LocalServer, LocalServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The proxy refuses the third request, and the state file keeps the first two answers."""
+    _, proxy = servers
+    proxy.answer, proxy.refusal, proxy.lets_through = '{"code": "positive"}', (407, "Again"), 2
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.port}")
+    ledger = reliacode.Ledger(tmp_path / "ledger.jsonl")
+
+    def run() -> reliacode.CodingRun:
+        return reliacode.code(
+            reliacode.parse_codebook(MINIMAL),
+            {name: f"Invented text {name}." for name in ("t1", "t2", "t3")},
+            backend=reliacode.OpenAICompatibleBackend("http://models.example.org/v1", "tiny-model"),
+            ledger=ledger,
+            state=tmp_path / "run-state.jsonl",
+        )
+
+    with pytest.raises(reliacode.BackendError) as caught:
+        run()
+    assert caught.value.reason == "proxy_refused"
+    assert "2 of the 3 texts are finished" in str(caught.value)
+    last = ledger.entries()[-1]
+    assert (last.outcome, last.error_reason, last.http_status) == ("failed", "proxy_refused", None)
+
+    proxy.refusal = None
+    assert [result.code for result in run().results] == ["positive"] * 3
+    assert len(proxy.asked) == 4  # the third text is the only one that was sent again

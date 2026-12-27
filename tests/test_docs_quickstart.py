@@ -6,11 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from quickstart_case import FILES, PAGE, PYTHON, Done, answers, do_the_quickstart
-
-#: Each block of Python with what the page shows after it: a block of text, or a quoted text.
-SHOWN = re.findall(
-    r"```python\n(.*?)```\n\n(?:```text\n(.*?)```|((?:>[^\n]*\n)+))", PAGE, flags=re.DOTALL
+from quickstart_case import (
+    FILES,
+    PAGE,
+    PYTHON,
+    SHOWN,
+    Done,
+    answers,
+    do_the_quickstart,
+    unquoted,
 )
 
 
@@ -26,7 +30,7 @@ def test_each_block_prints_what_the_page_shows(done: Done) -> None:
         if text:
             assert printed == text
         else:
-            assert printed.split() == re.sub(r"^> ?", "", quoted, flags=re.MULTILINE).split()
+            assert printed.split() == unquoted(quoted).split()
 
 
 def test_the_page_names_every_file_that_its_python_reads() -> None:

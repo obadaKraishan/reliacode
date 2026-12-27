@@ -31,14 +31,18 @@ from state_case import CALLS, CODEBOOK, RECIPES, RULE, TEXTS, coded, model
 
 #: This system's own calls, which conftest.py turns off for the tests.
 FCNTL, FSYNC = _disk.fcntl, os.fsync
+OPEN = os.open
+WINDOWS = sys.platform == "win32"
 
 
 class Drive:
     """A stand-in for a drive. It has each file as it was at the last wait for that file, and the
-    names in the folder as they were at the last wait for the folder."""
+    names in the folder as they were at the last wait for the folder. On Windows, no program can
+    open a folder, and a wait for a file takes the file's name along."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, as_on_windows: bool) -> None:
         self.folder = folder
+        self.as_on_windows = as_on_windows
         self.waits: list[str] = []
         self._data: dict[int, bytes] = {}
         self._names: dict[str, int] = {}
@@ -47,8 +51,12 @@ class Drive:
         number = os.fstat(handle).st_ino
         files = {path.stat().st_ino: path for path in self.folder.iterdir()}
         if number in files:
+            name = files[number].name
             self._data[number] = files[number].read_bytes()
-            self.waits.append(files[number].name)
+            self.waits.append(name)
+            if self.as_on_windows:  # the name that it had before is gone
+                self._names = {old: of for old, of in self._names.items() if of != number}
+                self._names[name] = number
         else:
             assert number == self.folder.stat().st_ino
             self._names = {path.name: number for number, path in files.items()}
@@ -62,14 +70,39 @@ class Drive:
     def has_everything(self) -> bool:
         return self.left() == {path.name: path.read_bytes() for path in self.folder.iterdir()}
 
+    def name_of(self, file: str) -> str:
+        """What is waited for so that the drive has the name of a file."""
+        return file if self.as_on_windows else "the folder"
+
+
+def opens_no_folder(path: object, *settings: object, **more: object) -> int:
+    if os.path.isdir(path):  # type: ignore[arg-type]
+        raise PermissionError(errno.EACCES, "Permission denied")
+    return OPEN(path, *settings, **more)  # type: ignore[arg-type]
+
+
+@pytest.fixture(params=["as on a Mac and Linux", "as on Windows"])
+def drive_under(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[Path], Drive]:
+    """Puts a stand-in for the drive under a folder. Every system tries the way of Windows too."""
+    as_on_windows = request.param == "as on Windows"
+    if WINDOWS and not as_on_windows:
+        pytest.skip("Windows does not let a program open a folder")
+
+    def put(folder: Path) -> Drive:
+        stand_in = Drive(folder, as_on_windows)
+        monkeypatch.setattr(_disk, "wait_for_drive", stand_in.wait)
+        if as_on_windows:
+            monkeypatch.setattr(os, "open", opens_no_folder)
+        return stand_in
+
+    return put
+
 
 @pytest.fixture
-def drive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Drive:
-    if sys.platform == "win32":
-        pytest.skip("Windows does not let a program open a folder")
-    stand_in = Drive(tmp_path)
-    monkeypatch.setattr(_disk, "wait_for_drive", stand_in.wait)
-    return stand_in
+def drive(tmp_path: Path, drive_under: Callable[[Path], Drive]) -> Drive:
+    return drive_under(tmp_path)
 
 
 # The state file of code() ------------------------------------------------------------------------
@@ -91,7 +124,7 @@ def test_at_every_request_the_drive_has_the_finished_texts(
     finished = state.read_bytes().count(b"\n") - 1
     assert drive.waits == [
         "run-state.jsonl.partial",  # the first line, before the file gets its name
-        "the folder",
+        drive.name_of("run-state.jsonl"),
         *["run-state.jsonl"] * finished,
     ]
 
@@ -114,7 +147,8 @@ def test_a_mended_last_line_waits_too(tmp_path: Path, drive: Drive) -> None:
 
 def test_each_line_of_the_ledger_waits(tmp_path: Path, drive: Drive) -> None:
     ledger = Ledger(tmp_path / "ledger.jsonl")
-    assert drive.waits == ["the folder"]
+    named = [drive.name_of("ledger.jsonl")]
+    assert drive.waits == named
     assert drive.has_everything()
 
     def answer(messages: list[dict[str, str]]) -> str:
@@ -123,7 +157,7 @@ def test_each_line_of_the_ledger_waits(tmp_path: Path, drive: Drive) -> None:
 
     coded(FakeBackend(answer), ledger=ledger)
     assert drive.has_everything()
-    assert drive.waits == ["the folder", *["ledger.jsonl"] * CALLS["per_variable"]]
+    assert drive.waits == [*named, *["ledger.jsonl"] * CALLS["per_variable"]]
     again = Ledger(tmp_path / "ledger.jsonl")
     assert again.calls == CALLS["per_variable"]
     assert len(drive.waits) == 1 + CALLS["per_variable"]  # opening it again writes nothing
@@ -135,9 +169,10 @@ def test_a_line_reaches_the_ledger_before_its_text_is_finished(
     """After a loss of power, the ledger never has fewer calls than the state file has answers."""
     ledger, state = Ledger(tmp_path / "ledger.jsonl"), tmp_path / "run-state.jsonl"
     coded(FakeBackend(model), "per_unit", ledger=ledger, state=state)
-    lines = [name for name in drive.waits if name in ("ledger.jsonl", "run-state.jsonl")]
+    named = [drive.name_of("ledger.jsonl"), state.name + ".partial", drive.name_of(state.name)]
     one, two = ["ledger.jsonl", "run-state.jsonl"], ["ledger.jsonl"] * 2 + ["run-state.jsonl"]
-    assert lines == [*one, *two, *one, *two, *two, *one, *two]  # two calls for some of the texts
+    lines = [*one, *two, *one, *two, *two, *one, *two]  # two calls for some of the texts
+    assert drive.waits == [*named, *lines]
 
 
 # Batches -----------------------------------------------------------------------------------------
@@ -211,10 +246,11 @@ def test_the_lines_of_a_batch_wait_once_together(
     ledger = Ledger(tmp_path / "ledger.jsonl")
     batches(api, tmp_path, ledger=ledger)
     assert ledger.calls == 11
-    saved = ["state.json.partial", "the folder"]
+    saved = ["state.json.partial", drive.name_of("state.json")]
     sent = saved * 2  # before a batch goes out, and when its id has come back
     read = ["ledger.jsonl", *saved]  # the ledger first: then the state file calls them recorded
-    assert drive.waits == ["the folder", *saved, *sent, *read, *sent, *read]
+    named = drive.name_of("ledger.jsonl")
+    assert drive.waits == [named, *saved, *sent, *read, *sent, *read]
 
 
 def test_the_lines_read_before_an_error_wait_too(
@@ -239,13 +275,16 @@ def test_the_lines_read_before_an_error_wait_too(
 @pytest.mark.parametrize("got_there", [False, True], ids=["before it goes out", "after it arrived"])
 @pytest.mark.parametrize("at", range(1, 7))
 def test_after_a_loss_of_power_nothing_is_sent_and_paid_twice(
-    at: int, got_there: bool, api: FakeBatchAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    at: int,
+    got_there: bool,
+    api: FakeBatchAPI,
+    tmp_path: Path,
+    drive_under: Callable[[Path], Drive],
 ) -> None:
     (whole := tmp_path / "whole").mkdir()
     expected = batches(FakeBatchAPI(batch_answer, polls=0), whole).run.table()
     (folder := tmp_path / "computer").mkdir()
-    drive = Drive(folder)
-    monkeypatch.setattr(_disk, "wait_for_drive", drive.wait)
+    drive = drive_under(folder)
     count = itertools.count(1)
 
     def cut(request: httpx.Request) -> None:
@@ -291,7 +330,8 @@ def test_the_waits_change_no_byte_of_the_files(
     api: FakeBatchAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The version before the waits wrote the two fixtures, with the same calls. A test in
-    test_code_state.py does the same for the state file of code()."""
+    test_code_state.py does the same for the state file of code(). The state file of batches has the
+    line ends of the system that writes it, and the fixture comes from a Mac."""
     for module in (reliacode.backends, reliacode.coding, reliacode.batches):
         monkeypatch.setattr(module, "utc_now", lambda: NOON)
     texts = dict(list(TEXTS.items())[:4])
@@ -302,7 +342,10 @@ def test_the_waits_change_no_byte_of_the_files(
         ("ledger.jsonl", "ledger_v3.jsonl"),
         ("state.json", "batch_state_v1.json"),
     ):
-        assert (tmp_path / name).read_bytes() == (FIXTURES / before).read_bytes()
+        expected = (FIXTURES / before).read_bytes()
+        if name == "state.json":
+            expected = expected.replace(b"\n", os.linesep.encode())
+        assert (tmp_path / name).read_bytes() == expected
 
 
 # How to wait -------------------------------------------------------------------------------------
@@ -379,7 +422,7 @@ def test_what_no_system_can_wait_for_does_not_stop_a_run(monkeypatch: pytest.Mon
 def test_a_folder_that_cannot_be_opened_does_not_stop_a_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """As on Windows, which opens no folder."""
+    """Neither does a file that another program keeps for itself, which Windows allows."""
 
     def refused(path: object, flags: int) -> int:
         raise PermissionError(errno.EACCES, "Permission denied")
