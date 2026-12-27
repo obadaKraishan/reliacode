@@ -8,7 +8,21 @@ Two language models code 6,000 comments from Wikipedia's discussions, and no com
 computer. The models say whether a comment contains a personal attack, and how aggressive it is.
 Their codes are compared with those of people. The page
 [Personal attacks and aggression](https://obadakraishan.github.io/reliacode/case-studies/personal-attacks.html)
-tells the story. This folder has everything behind it.
+tells the story, with the figures and what they mean. This folder has everything behind it.
+
+## Make every figure again
+
+You need git and [uv](https://docs.astral.sh/uv/), which installs the rest.
+
+```bash
+git clone https://github.com/obadaKraishan/reliacode
+cd reliacode
+uv run python examples/personal-attacks/figures.py
+```
+
+The last line is the one command. It asks no model and needs no comment. It takes less than a minute
+on a new computer and a few minutes on an old one, with up to 2 GB of memory. It prints the tables
+of the page and says whether every figure is the same as the committed one.
 
 ## The data
 
@@ -68,6 +82,7 @@ from the files. Delete `data/` when you are done.
 | Maker | IBM | OpenAI |
 | Version | 3.4 billion parameters, quantized (Q4_K_M), Ollama id `89962fcc7523` | 20.9 billion parameters, quantized (MXFP4), Ollama id `f38aa0c53da5` |
 | Size on the disk | 2.1 GB | 13.8 GB |
+| Where it ran | on a Mac Studio (M5 Max, 64 GB) with Ollama 0.40.25 | on the same one |
 | Terms | Apache License 2.0 | Apache License 2.0 |
 
 ## The files
@@ -81,6 +96,13 @@ from the files. Delete `data/` when you are done.
 | `load.py` | fetches the comments, draws the samples and makes the tables of counts |
 | `ask_models.py` | asks the models |
 | `figures.py` | makes every figure, table and methods text |
+| `results/model_codes.csv` | the codes of both models for each comment, by our number |
+| `results/figures.json`, `results/tables.md` | every figure, and the tables of the page |
+| `results/<model>/run.json.gz` | the record of the run: each answer with its settings and times |
+| `results/<model>/ledger.jsonl.gz` | the ledger of the run: one line per call. Where reliacode writes the hash of a text, this file has the hash of our number |
+| `results/<model>/starts-and-stops.jsonl` | when the run started, stopped and ended, with the id of the model |
+| `results/<model>/methods.md`, `supplement.md` | the methods text and its supplement, as reliacode wrote them |
+| the other ledgers in `results/<model>/` | the calls before the run, which are in no figure: the 20 comments of the test, and the five longest ones |
 
 ## Ask the models again
 
@@ -114,5 +136,5 @@ uv run python examples/personal-attacks/ask_models.py keep granite4:3b
 ```
 
 After a stop, the line with `run` goes on where the run was. The last step replaces the committed
-run of this model. New answers can differ from the old ones, because a model can answer a little
-differently on another computer.
+run of this model, and `figures.py --write` then makes the figures from it. New answers can differ
+from the old ones, because a model can answer a little differently on another computer.

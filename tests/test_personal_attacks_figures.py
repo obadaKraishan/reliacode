@@ -1,6 +1,7 @@
 """The figures of the case study on personal attacks. Those of the people are checked against a
 formula written here and against exact expected values. The whole script runs once on a small
-invented study, with a stand-in for the models."""
+invented study, with a stand-in for the models. The committed figures follow from the committed
+codes, and no committed file holds a comment."""
 
 import json
 import math
@@ -10,12 +11,14 @@ import statistics
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future
+from functools import cache
 from itertools import product
 from pathlib import Path
 
 import pytest
 
-from personal_attacks_case import Ollama, ask_models, figures, load
+from personal_attacks_case import CASE, RECORD, Ollama, ask_models, figures, load
+from study_scripts import strings
 
 Group = figures.Group
 
@@ -121,6 +124,13 @@ def expected_pairs(question: str) -> Counter[tuple[int, int]]:
     return pairs
 
 
+@cache
+def one_draw(question: str, draw: Callable[..., dict[str, dict]] = figures.people) -> dict:
+    """The comparisons among the coders, with one draw of the coders. It takes some seconds, and
+    two tests need it."""
+    return draw(question, seed=1)
+
+
 @pytest.mark.parametrize("question", ["attack", "aggression"])
 def test_drawing_coders_at_random_gives_what_all_of_them_would(question: str) -> None:
     pairs, comments = expected_pairs(question), 115_864
@@ -131,7 +141,7 @@ def test_drawing_coders_at_random_gives_what_all_of_them_would(question: str) ->
         Group("", tuple((place == one) + (place == other) for place in range(size)), times)
         for (one, other), times in pairs.items()
     ]
-    drawn = figures.people(question, seed=1)
+    drawn = one_draw(question)
     found = drawn["one_against_the_others"]
     assert found["comments"] == comments
     agreement = sum(times for (one, other), times in pairs.items() if one == other) / comments
@@ -325,3 +335,123 @@ def test_the_script_writes_every_figure_and_finds_them_again(
         figures.main()
     assert "models / granite4:3b / calls / calls: 80, but 81 in results/" in str(error.value)
     assert "model_codes.csv is not the same as in results/" in str(error.value)
+
+
+# The committed results ---------------------------------------------------------------------------
+
+
+def without_averages(value: object) -> object:
+    if isinstance(value, dict):
+        return {name: without_averages(each) for name, each in value.items() if name != "average"}
+    return value
+
+
+def test_the_committed_figures_follow_from_the_committed_codes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Where a figure is the average of many draws, the first draw is made again here. figures.py
+    makes them all, and the alphas over all codes too, which the next test checks in another way."""
+    monkeypatch.setattr(figures, "ProcessPoolExecutor", InThisProcess)
+    monkeypatch.setattr(figures, "alpha_of_all_codes", lambda: RECORD["all_codes"])
+    monkeypatch.setattr(figures, "people", lambda question, seed: one_draw(question))
+    for name, times in (("DRAWS", 1), ("DRAWS_FROM_THE_ARCHIVE", 1), ("OTHER_SAMPLES", 50)):
+        monkeypatch.setattr(figures, name, times)
+    again = without_averages(figures.all_figures())
+    assert figures.differences(again, without_averages(RECORD)) == []
+
+
+def test_the_committed_alphas_over_all_codes_are_those_of_the_formula() -> None:
+    for question, row in RECORD["all_codes"].items():
+        groups, ordered = figures.every_comment(question), question == "aggression"
+        assert row["alpha"] == pytest.approx(alpha_by_hand(groups, ordered=ordered), abs=1e-6)
+        for sample in ("random", "blocked"):
+            some = [group for group in groups if group.sample == sample]
+            assert row[sample] == pytest.approx(alpha_by_hand(some, ordered=ordered), abs=1e-6)
+        assert row["alpha"] - row["low"] == pytest.approx(0.004, abs=0.001)
+        assert row["high"] - row["alpha"] == pytest.approx(0.004, abs=0.001)
+        assert (row["comments"], row["codes"]) == (115_864, 1_365_217)
+    row, points = RECORD["all_codes"]["aggression"], figures.every_comment("points")
+    levels = figures.every_comment("aggression")
+    assert row["without_order"] == pytest.approx(alpha_by_hand(levels, ordered=False), abs=1e-6)
+    assert row["seven_points"] == pytest.approx(alpha_by_hand(points, ordered=True), abs=1e-6)
+
+
+def test_the_committed_tables_and_methods_texts_follow_from_the_figures() -> None:
+    version = json.loads((figures.RESULTS / "figures.json").read_text(encoding="utf-8"))
+    for name, made in figures.all_files(RECORD).items():
+        there = (figures.RESULTS / name).read_text(encoding="utf-8")
+        assert figures.without_version(made, figures.reliacode.__version__) == (
+            figures.without_version(there, version["reliacode_version"])
+        ), name
+
+
+@pytest.mark.parametrize("model", figures.MODELS)
+def test_each_model_was_asked_as_the_set_up_says(
+    model: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Each comment of the archive but the empty one, once, with the prompt and the settings that
+    were fixed on the day before."""
+    monkeypatch.setattr(ask_models, "RUNS", tmp_path)
+    today = ask_models.ask(model, {"1": "x"}, "ledger.jsonl", ask_models.SERVER, Ollama().transport)
+    run, ledger = figures.model_run(model), figures.model_ledger(model)
+    assert run.prompts == today.prompts
+    assert f"`{run.prompts[0].hash}`" in (CASE / "SETUP.md").read_text(encoding="utf-8")
+    units = [result.unit for result in run.results if result.variable == "attack"]
+    assert len(units) == len({*units}) == load.ARCHIVE - 1
+    assert {*units} < {*figures.archive("attack")}
+    assert {line.model_requested for line in ledger} == {model}
+    assert len(ledger) == sum(len(r.answers) for r in run.results if r.variable == "attack")
+    asked = today.results[0].responses[0].parameters
+    assert {line.parameters.model_dump_json() for line in ledger} == {asked.model_dump_json()}
+
+
+@pytest.mark.parametrize("model", figures.MODELS)
+def test_the_notes_of_each_run(model: str) -> None:
+    notes = figures.starts_and_stops(model)
+    whats = [note["what"] for note in notes]
+    assert (whats[0], whats[-1]) == ("start", "end")
+    starts = [note for note in notes if note["what"] == "start"]
+    readme = (CASE / "README.md").read_text(encoding="utf-8")
+    assert {f"`{note['id']}`" in readme for note in starts} == {True}
+    assert len({note["id"] for note in starts}) == 1
+    assert (notes[-1]["finished"], notes[-1]["context"]) == (load.ARCHIVE - 1, 16_384)
+    # No call of any kind came before the set-up was published.
+    there = figures.RESULTS / figures.folder_of(model)
+    calls = [
+        json.loads(line)["at"]
+        for path in there.glob("*ledger.jsonl.gz")
+        for line in figures.saved(model, path.name).splitlines()
+    ]
+    assert min(calls) > "2026-12-25T20:30"
+
+
+@pytest.mark.parametrize("model", figures.MODELS)
+def test_no_comment_is_in_the_committed_records(model: str) -> None:
+    """A comment is a text with spaces. The only such texts in the records are the prompt's, which
+    comes from the codebook, and answers that hold the two codes and nothing else."""
+    (prompt,) = figures.model_run(model).prompts
+    own = {prompt.system, prompt.user_template, prompt.retry_template}
+    there = figures.RESULTS / figures.folder_of(model)
+    records = {path.name: figures.saved(model, path.name) for path in there.glob("*.gz")}
+    trials = {"test-ledger.jsonl.gz", "longest-ledger.jsonl.gz"}
+    if model == ask_models.GPT_OSS:
+        trials.add("test-default-ledger.jsonl.gz")
+    assert set(records) == {"run.json.gz", "ledger.jsonl.gz", *trials}
+    for name, content in records.items():
+        for field, text in strings([json.loads(line) for line in content.splitlines()]):
+            if field in {"answers", "text"}:
+                assert ask_models.CODES_ONLY.fullmatch(text) or text == ask_models.LEFT_OUT, name
+            elif re.search(r"\s", text):
+                assert text in own, (name, field)
+            elif field == "unit":
+                assert text.isdigit()
+
+
+def test_the_table_of_the_models_codes_holds_our_numbers_and_codes_only() -> None:
+    head, *lines = (figures.RESULTS / "model_codes.csv").read_text(encoding="utf-8").splitlines()
+    assert head == (
+        "number,granite4:3b attack,granite4:3b aggression,gpt-oss:20b attack,gpt-oss:20b aggression"
+    )
+    codes = r"(?:,(?:attack|no_attack)?,(?:none|slight|clear|very)?){2}"
+    assert all(re.fullmatch(rf"\d+{codes}", line) for line in lines)
+    assert [int(line.split(",")[0]) for line in lines] == [*range(1, load.ARCHIVE + 1)]

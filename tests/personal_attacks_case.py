@@ -1,4 +1,5 @@
-"""The scripts of examples/personal-attacks, and a stand-in for Ollama to try them with.
+"""The scripts of examples/personal-attacks with the study's committed figures, and a stand-in for
+Ollama to try the scripts with.
 
 The real comments hold insults, slurs and threats. Every comment in the tests is invented and mild.
 """
@@ -14,6 +15,9 @@ from study_scripts import STUDIES, scripts
 CASE = STUDIES / "personal-attacks"
 SCRIPTS = scripts(CASE)
 load, ask_models, figures = SCRIPTS["load"], SCRIPTS["ask_models"], SCRIPTS["figures"]
+
+#: The committed figures.
+RECORD = json.loads((ask_models.RESULTS / "figures.json").read_text(encoding="utf-8"))["figures"]
 
 NEITHER = '{"attack": "no_attack", "aggression": "none"}'
 

@@ -1,0 +1,2 @@
+{"at": "2026-12-27T00:44:24+00:00", "what": "start", "finished": 0, "model": "gpt-oss:20b", "id": "f38aa0c53da5", "ollama": "0.40.25"}
+{"at": "2026-12-27T01:50:23+00:00", "what": "end", "finished": 5999, "seconds": 3911, "memory_gb": 12.9, "context": 16384}

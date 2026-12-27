@@ -1,0 +1,517 @@
+{
+ "reliacode_version": "0.1.0.dev0",
+ "figures": {
+  "standards": {
+   "attack": {
+    "comments": {
+     "all": 115864,
+     "random": 37492,
+     "blocked": 78372
+    },
+    "shares": {
+     "all": {
+      "no_attack": 0.882707,
+      "attack": 0.117293
+     },
+     "random": {
+      "no_attack": 0.990825,
+      "attack": 0.009175
+     },
+     "blocked": {
+      "no_attack": 0.830986,
+      "attack": 0.169014
+     }
+    },
+    "evenly_split": 1987
+   },
+   "aggression": {
+    "comments": {
+     "all": 115864,
+     "random": 37492,
+     "blocked": 78372
+    },
+    "shares": {
+     "all": {
+      "none": 0.872419,
+      "slight": 0.063272,
+      "clear": 0.041117,
+      "very": 0.023191
+     },
+     "random": {
+      "none": 0.987784,
+      "slight": 0.008669,
+      "clear": 0.002294,
+      "very": 0.001254
+     },
+     "blocked": {
+      "none": 0.817231,
+      "slight": 0.089394,
+      "clear": 0.05969,
+      "very": 0.033685
+     }
+    },
+    "evenly_split": 4138
+   }
+  },
+  "models": {
+   "granite4:3b": {
+    "attack": {
+     "against_the_crowd": {
+      "comments": 5999,
+      "agreement": 0.795299,
+      "alpha": 0.390251,
+      "low": 0.362702,
+      "high": 0.417974
+     },
+     "table": {
+      "no_attack": {
+       "no_attack": 4105,
+       "attack": 1160,
+       "missing": 1
+      },
+      "attack": {
+       "no_attack": 68,
+       "attack": 666,
+       "missing": 0
+      }
+     }
+    },
+    "aggression": {
+     "against_the_crowd": {
+      "comments": 5999,
+      "agreement": 0.51742,
+      "alpha": 0.127365,
+      "low": 0.10115,
+      "high": 0.15285,
+      "alpha_without_order": 0.016535
+     },
+     "table": {
+      "none": {
+       "none": 2926,
+       "slight": 4,
+       "clear": 1894,
+       "very": 376,
+       "missing": 1
+      },
+      "slight": {
+       "none": 14,
+       "slight": 0,
+       "clear": 195,
+       "very": 201,
+       "missing": 0
+      },
+      "clear": {
+       "none": 2,
+       "slight": 0,
+       "clear": 48,
+       "very": 198,
+       "missing": 0
+      },
+      "very": {
+       "none": 2,
+       "slight": 0,
+       "clear": 9,
+       "very": 130,
+       "missing": 0
+      }
+     }
+    },
+    "share_of_attacks": {
+     "every_vote": 0.122333,
+     "the_300_alone": {
+      "share": 0.113333,
+      "low": 0.077402,
+      "high": 0.149265
+     },
+     "model_alone": 0.304384,
+     "ppi": {
+      "share": 0.130037,
+      "low": 0.099867,
+      "high": 0.160207
+     },
+     "weight": 0.350051,
+     "worth_human_codes": 425.509816
+    },
+    "attack_without_aggression": {
+     "attacks": 1826,
+     "not_aggressive": 1
+    },
+    "calls": {
+     "comments": 5999,
+     "calls": 5999,
+     "asked_again": 0,
+     "without_a_code": 0,
+     "input_tokens": 3618507,
+     "output_tokens": 95547,
+     "cost": 0.0,
+     "minutes": 14.01595,
+     "stops": 0,
+     "memory_gb": 3.6,
+     "context": 16384
+    },
+    "other_samples": {
+     "first": {
+      "alone_holds": 48,
+      "alone_width": 3.689655,
+      "ppi_holds": 46,
+      "ppi_width": 3.226585
+     },
+     "average": {
+      "alone_holds": 0.969,
+      "alone_width": 0.074188,
+      "ppi_holds": 0.951,
+      "ppi_width": 0.06495
+     }
+    }
+   },
+   "gpt-oss:20b": {
+    "attack": {
+     "against_the_crowd": {
+      "comments": 5999,
+      "agreement": 0.841307,
+      "alpha": 0.483495,
+      "low": 0.455339,
+      "high": 0.511633
+     },
+     "table": {
+      "no_attack": {
+       "no_attack": 4386,
+       "attack": 879,
+       "missing": 1
+      },
+      "attack": {
+       "no_attack": 73,
+       "attack": 661,
+       "missing": 0
+      }
+     }
+    },
+    "aggression": {
+     "against_the_crowd": {
+      "comments": 5999,
+      "agreement": 0.633606,
+      "alpha": 0.33842,
+      "low": 0.311684,
+      "high": 0.364791,
+      "alpha_without_order": 0.163995
+     },
+     "table": {
+      "none": {
+       "none": 3551,
+       "slight": 979,
+       "clear": 383,
+       "very": 287,
+       "missing": 1
+      },
+      "slight": {
+       "none": 27,
+       "slight": 70,
+       "clear": 156,
+       "very": 157,
+       "missing": 0
+      },
+      "clear": {
+       "none": 5,
+       "slight": 6,
+       "clear": 50,
+       "very": 187,
+       "missing": 0
+      },
+      "very": {
+       "none": 3,
+       "slight": 0,
+       "clear": 8,
+       "very": 130,
+       "missing": 0
+      }
+     }
+    },
+    "share_of_attacks": {
+     "every_vote": 0.122333,
+     "the_300_alone": {
+      "share": 0.113333,
+      "low": 0.077402,
+      "high": 0.149265
+     },
+     "model_alone": 0.256709,
+     "ppi": {
+      "share": 0.118184,
+      "low": 0.08747,
+      "high": 0.148898
+     },
+     "weight": 0.362624,
+     "worth_human_codes": 410.566747
+    },
+    "attack_without_aggression": {
+     "attacks": 1540,
+     "not_aggressive": 3
+    },
+    "calls": {
+     "comments": 5999,
+     "calls": 5999,
+     "asked_again": 0,
+     "without_a_code": 0,
+     "input_tokens": 3981296,
+     "output_tokens": 408545,
+     "cost": 0.0,
+     "minutes": 65.181649,
+     "stops": 0,
+     "memory_gb": 12.9,
+     "context": 16384
+    },
+    "other_samples": {
+     "first": {
+      "alone_holds": 48,
+      "alone_width": 3.689655,
+      "ppi_holds": 48,
+      "ppi_width": 3.118273
+     },
+     "average": {
+      "alone_holds": 0.969,
+      "alone_width": 0.074188,
+      "ppi_holds": 0.95,
+      "ppi_width": 0.062344
+     }
+    }
+   }
+  },
+  "model_against_model": {
+   "attack": {
+    "comments": 5999,
+    "agreement": 0.870312,
+    "alpha": 0.678762,
+    "low": 0.658623,
+    "high": 0.700809
+   },
+   "aggression": {
+    "comments": 5999,
+    "agreement": 0.625771,
+    "alpha": 0.696647,
+    "low": 0.679591,
+    "high": 0.713354,
+    "alpha_without_order": 0.400751
+   }
+  },
+  "attack_without_aggression": {
+   "single_coders": {
+    "attacks": 12257,
+    "not_aggressive": 737
+   },
+   "standards": {
+    "attacks": 734,
+    "not_aggressive": 19
+   }
+  },
+  "people": {
+   "attack": {
+    "one_against_the_others": {
+     "comments": 115864,
+     "first": {
+      "comments": 115864,
+      "agreement": 0.889293,
+      "alpha": 0.554594
+     },
+     "average": {
+      "agreement": 0.888027,
+      "alpha": 0.550096
+     }
+    },
+    "1_against_10": {
+     "comments": 23071,
+     "first": {
+      "comments": 23071,
+      "agreement": 0.921026,
+      "alpha": 0.542084
+     },
+     "average": {
+      "agreement": 0.921581,
+      "alpha": 0.544805
+     }
+    },
+    "3_against_10": {
+     "comments": 23071,
+     "first": {
+      "comments": 23071,
+      "agreement": 0.952408,
+      "alpha": 0.688703
+     },
+     "average": {
+      "agreement": 0.95298,
+      "alpha": 0.690221
+     }
+    },
+    "5_against_10": {
+     "comments": 23071,
+     "first": {
+      "comments": 23071,
+      "agreement": 0.960817,
+      "alpha": 0.735426
+     },
+     "average": {
+      "agreement": 0.961675,
+      "alpha": 0.739069
+     }
+    },
+    "5_against_5": {
+     "comments": 79342,
+     "first": {
+      "comments": 79342,
+      "agreement": 0.933944,
+      "alpha": 0.704609
+     },
+     "average": {
+      "agreement": 0.934385,
+      "alpha": 0.706172
+     }
+    }
+   },
+   "aggression": {
+    "one_against_the_others": {
+     "comments": 115864,
+     "first": {
+      "comments": 115864,
+      "agreement": 0.823034,
+      "alpha": 0.560845,
+      "alpha_without_order": 0.375084
+     },
+     "average": {
+      "agreement": 0.823207,
+      "alpha": 0.563145,
+      "alpha_without_order": 0.3771
+     }
+    },
+    "1_against_10": {
+     "comments": 23071,
+     "first": {
+      "comments": 23071,
+      "agreement": 0.877335,
+      "alpha": 0.539353,
+      "alpha_without_order": 0.371396
+     },
+     "average": {
+      "agreement": 0.878263,
+      "alpha": 0.552662,
+      "alpha_without_order": 0.38125
+     }
+    },
+    "3_against_10": {
+     "comments": 23071,
+     "first": {
+      "comments": 23071,
+      "agreement": 0.914698,
+      "alpha": 0.680906,
+      "alpha_without_order": 0.510056
+     },
+     "average": {
+      "agreement": 0.915513,
+      "alpha": 0.689508,
+      "alpha_without_order": 0.516716
+     }
+    },
+    "5_against_10": {
+     "comments": 23071,
+     "first": {
+      "comments": 23071,
+      "agreement": 0.928395,
+      "alpha": 0.733276,
+      "alpha_without_order": 0.572299
+     },
+     "average": {
+      "agreement": 0.928516,
+      "alpha": 0.742903,
+      "alpha_without_order": 0.573746
+     }
+    },
+    "5_against_5": {
+     "comments": 79342,
+     "first": {
+      "comments": 79342,
+      "agreement": 0.878526,
+      "alpha": 0.717517,
+      "alpha_without_order": 0.520361
+     },
+     "average": {
+      "agreement": 0.8787,
+      "alpha": 0.71737,
+      "alpha_without_order": 0.520996
+     }
+    }
+   }
+  },
+  "archive": {
+   "attack": {
+    "standards": {
+     "no_attack": 5266,
+     "attack": 734
+    },
+    "one_coder": {
+     "comments": 6000,
+     "first": {
+      "comments": 6000,
+      "agreement": 0.885333,
+      "alpha": 0.554432
+     },
+     "average": {
+      "agreement": 0.885563,
+      "alpha": 0.551581
+     }
+    },
+    "always_the_mildest": {
+     "comments": 6000,
+     "agreement": 0.877667,
+     "alpha": -0.065063
+    }
+   },
+   "aggression": {
+    "standards": {
+     "none": 5201,
+     "slight": 410,
+     "very": 141,
+     "clear": 248
+    },
+    "one_coder": {
+     "comments": 6000,
+     "first": {
+      "comments": 6000,
+      "agreement": 0.817333,
+      "alpha": 0.571088,
+      "alpha_without_order": 0.383164
+     },
+     "average": {
+      "agreement": 0.81823,
+      "alpha": 0.567655,
+      "alpha_without_order": 0.376136
+     }
+    },
+    "always_the_mildest": {
+     "comments": 6000,
+     "agreement": 0.866833,
+     "alpha": -0.07115,
+     "alpha_without_order": -0.048463
+    }
+   }
+  },
+  "all_codes": {
+   "attack": {
+    "comments": 115864,
+    "codes": 1365217,
+    "alpha": 0.450573,
+    "low": 0.44682,
+    "high": 0.454749,
+    "random": 0.198089,
+    "blocked": 0.440741
+   },
+   "aggression": {
+    "comments": 115864,
+    "codes": 1365217,
+    "alpha": 0.469407,
+    "low": 0.465511,
+    "high": 0.473908,
+    "random": 0.205928,
+    "blocked": 0.472118,
+    "without_order": 0.304871,
+    "seven_points": 0.412526
+   }
+  }
+ }
+}
