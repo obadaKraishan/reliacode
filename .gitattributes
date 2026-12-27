@@ -1,0 +1,3 @@
+# The same line ends on every system. By itself, git on Windows can change them in a checkout, and
+# then a file is no longer the one whose hash or bytes a page or a test names.
+* text=auto eol=lf
