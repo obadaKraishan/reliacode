@@ -1,7 +1,6 @@
-"""A program that codes with a state file is killed with SIGKILL, which leaves it no time for
-anything, and the same call goes on. The program is tests/state_case.py."""
+"""A program that codes with a state file is killed, which leaves it no time for anything, and the
+same call goes on. The program is tests/state_case.py."""
 
-import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -31,12 +30,12 @@ KILLS = [
 ]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no SIGKILL")
 @pytest.mark.parametrize(("recipe", "moment"), KILLS)
 def test_a_killed_run_goes_on(recipe: str, moment: str, tmp_path: Path) -> None:
     program = [sys.executable, state_case.__file__, recipe, moment, str(tmp_path)]
     killed = subprocess.run(program, capture_output=True, timeout=60, check=False)
-    assert killed.returncode == -signal.SIGKILL, killed.stderr.decode()
+    ended = state_case.KILL if sys.platform == "win32" else -state_case.KILL
+    assert killed.returncode == ended, killed.stderr.decode()
 
     log, state, ledger = (
         tmp_path / name for name in ("requests.jsonl", "run-state.jsonl", "ledger.jsonl")

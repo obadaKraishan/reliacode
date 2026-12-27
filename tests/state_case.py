@@ -135,6 +135,9 @@ def no_server(request: httpx.Request) -> httpx.Response:
 
 # The program that is killed ----------------------------------------------------------------------
 
+#: Ends a program at once. Windows has no name for it, and there it becomes the exit code.
+KILL = getattr(signal, "SIGKILL", 9)
+
 
 def dying(function: Callable[..., Any], at: int, *, after: bool = False) -> Callable[..., Any]:
     """``function``, but call number ``at`` kills this process, and no line of Python runs after.
@@ -144,10 +147,10 @@ def dying(function: Callable[..., Any], at: int, *, after: bool = False) -> Call
     def called(*args: Any, **settings: Any) -> Any:
         last = next(calls) == at
         if last and not after:
-            os.kill(os.getpid(), signal.SIGKILL)
+            os.kill(os.getpid(), KILL)
         result = function(*args, **settings)
         if last:
-            os.kill(os.getpid(), signal.SIGKILL)
+            os.kill(os.getpid(), KILL)
         return result
 
     return called
