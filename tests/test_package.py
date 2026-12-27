@@ -40,6 +40,14 @@ def test_github_tries_every_python_that_the_package_names() -> None:
     assert f"supports Python {named[0]} to {named[-1]}." in guide
 
 
+def test_github_tries_every_system_before_the_package_names_them_all() -> None:
+    settings = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"Operating System :: OS Independent"' in settings
+    jobs = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    systems = [each["system"] for each in jobs["systems"]["strategy"]["matrix"]["include"]]
+    assert (jobs["test"]["runs-on"], sorted(systems)) == ("ubuntu-latest", ["Windows", "macOS"])
+
+
 def test_every_action_is_pinned_to_a_commit() -> None:
     """A tag can be moved to other code, a commit cannot. The version stands in a comment."""
     lines = [

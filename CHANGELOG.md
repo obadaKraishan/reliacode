@@ -379,7 +379,7 @@ All notable changes to this project are recorded here. The format follows
 - `import reliacode` no longer prints four warnings with pydantic 2.6 to 2.9. They were about fields
   such as `model_requested`, and nothing was wrong.
 - The checks on GitHub now cover Python 3.14 and 3.15 too, the lowest and the newest versions of the
-  packages that reliacode needs, and Windows and macOS.
+  packages that reliacode needs, and Windows and macOS. The package says that it runs on any system.
 - When the proxy of your computer refuses a request, the error says so in plain words, and whom to
   ask. Before, it was only `403 Forbidden`, as if the API key were refused. The new error gives the
   proxy's answer but never its address, which can hold a password. Its `reason` is `proxy_refused`.
