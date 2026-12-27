@@ -4,6 +4,7 @@ answer comes from a mock of the API; no request leaves the test, and every text 
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -378,6 +379,33 @@ def test_a_batch_refused_outright_leaves_nothing_unconfirmed(tmp_path: Path) -> 
     state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
     assert state["unconfirmed"] is None and state["batches"] == []
     assert run_batches(api, tmp_path).submitted == 5
+
+
+@pytest.mark.parametrize("asked_for", ["a new batch", "its state", "its results"])
+def test_a_proxy_that_refuses_leaves_nothing_unconfirmed(tmp_path: Path, asked_for: str) -> None:
+    """Anthropic never got the request, so there is no batch to look for in the Console."""
+    api, refused = FakeBatchAPI(news_answer), []
+
+    def proxy(request: httpx.Request) -> httpx.Response:
+        results = "its results" if request.url.path.endswith("/results") else "its state"
+        this = "a new batch" if request.method == "POST" else results
+        if this == asked_for and not refused:
+            refused.append(request)
+            raise httpx.ProxyError("403 Forbidden")
+        return api(request)
+
+    def run() -> BatchRun:
+        through = SimpleNamespace(transport=httpx.MockTransport(proxy))
+        return run_batches(api, tmp_path, backend=backend_for(through))
+
+    with pytest.raises(BackendError, match="did not reach the model's server") as caught:
+        run()
+    assert caught.value.reason == "proxy_refused"
+    state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
+    assert state["unconfirmed"] is None
+    assert len(api.created()) == len(state["batches"]) == (asked_for != "a new batch")
+    assert len(run().run.results) == 4
+    assert len(api.created()) == 2  # the first asks and the second ones, each sent once
 
 
 def test_an_adopted_batch_with_requests_of_another_run_is_refused(tmp_path: Path) -> None:

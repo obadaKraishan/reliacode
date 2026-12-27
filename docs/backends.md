@@ -407,6 +407,7 @@ follow would fail the same way. The answers from before the stop are kept only i
 | `reason` | What happened | What to try |
 |---|---|---|
 | `no_server` | Nothing answers at the address | Start the server (for Ollama, `ollama serve`), or check `base_url` |
+| `proxy_refused` | The proxy of your computer refused the request, so no server got it | Ask the people who run your network to let requests to the address through |
 | `model_not_found` | The server has no model with that name | `ollama list` and `ollama pull`, or the service's list of models |
 | `no_endpoint` | The address has no chat completions endpoint | `base_url` usually ends in `/v1` |
 | `missing_key`, `bad_key` | The key variable is not set, is empty, or holds characters a key cannot have | Set the variable before starting Python |

@@ -450,6 +450,8 @@ _REFUSED_WORDS = re.compile(
     r"no longer|cannot be used|not available",
     re.IGNORECASE,
 )
+#: "Proxy Authentication Required": the one status that a model's server never sends.
+_FROM_A_PROXY = 407
 #: Waits between tries: 1, 2, 4, ... seconds, never more than 30.
 _FIRST_WAIT = 1.0
 _LONGEST_WAIT = 30.0
@@ -626,6 +628,8 @@ class OpenAICompatibleBackend:
                 answer = self._client.post(self.endpoint, json=body, headers=headers)
             except httpx.ConnectError as exc:
                 raise self._no_server(exc, key) from None
+            except httpx.ProxyError as exc:
+                raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
                 failure = exc
             if answer is not None and not _worth_retrying(answer.status_code):
@@ -664,6 +668,8 @@ class OpenAICompatibleBackend:
     def _refused(self, answer: httpx.Response, key: str | None) -> BackendError:
         """The error for an answer that is a redirect or a refusal (status 300 to 499)."""
         status = answer.status_code
+        if status == _FROM_A_PROXY:
+            return _proxy_refused(str(status), self.base_url, self.endpoint)
         message = _server_message(answer, key)
         said = _said(answer, key)
         if status < 400:
@@ -1060,6 +1066,29 @@ def _server_message(answer: httpx.Response, key: str | None) -> str:
 def _said(answer: httpx.Response, key: str | None) -> str:
     message = _server_message(answer, key)
     return f'The server said: "{message}"' if message else "The server gave no reason."
+
+
+def _proxy_refused(said: str, base_url: str, endpoint: str) -> BackendError:
+    """The error for a request that this computer's proxy refused, so that no server got it.
+
+    From an answer that begins with a status, such as "403 Forbidden", only the number is taken.
+    The words after it are the proxy's own. They can hold anything, even its address and a password.
+    """
+    number = re.match(r"[0-9]{3}\b", said)
+    if number:
+        said = f"{number[0]} {httpx.codes.get_reason_phrase(int(number[0]))}".strip()
+    login, help_with = "", f"to let requests to {urlsplit(base_url).hostname} through"
+    if said.startswith(str(_FROM_A_PROXY)) or "username/password" in said.lower():
+        login = ": it wants a user name and a password, or it did not accept the ones it got"
+        help_with = "how to sign in to the proxy"
+    return BackendError(
+        f"The request to {base_url} did not reach the model's server. This computer sends its "
+        "requests through a proxy, and the proxy refused to pass this one on "
+        f"({said.rstrip('.')}){login}. Your key and the model are not the cause. Ask the people "
+        f"who run your network, such as your university's IT help desk, {help_with}.",
+        reason="proxy_refused",
+        endpoint=endpoint,
+    )
 
 
 def _scrub(text: str, key: str | None) -> str:
