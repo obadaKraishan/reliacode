@@ -1,5 +1,6 @@
-"""A request to this computer never goes through a proxy. A request to any other address still does,
-and when the proxy refuses it, the user learns that no server got it.
+"""A request to this computer never goes through a proxy. A request to any other address still does.
+When the proxy refuses it, the user learns that no server got it. When the proxy could not reach the
+server, the request is tried again.
 
 Two servers on this computer take part. One answers as a model would, and the other plays the proxy.
 Both keep what they were asked. Nothing leaves the computer: only these two servers can be reached,
@@ -19,7 +20,14 @@ import httpx
 import pytest
 
 import reliacode
-from helpers import MINIMAL, NetworkBlockedError, anthropic_message, completion
+from helpers import (
+    MINIMAL,
+    FakeClock,
+    FakeServer,
+    NetworkBlockedError,
+    anthropic_message,
+    completion,
+)
 
 #: The real function, kept before the tests block it.
 CONNECT = socket.socket.connect
@@ -208,12 +216,14 @@ BASE_URL = {
 }
 
 
-def refused(kind: type, scheme: str, **more: object) -> reliacode.BackendError:
+def stopped(
+    kind: type, scheme: str, reason: str = "proxy_refused", **more: object
+) -> reliacode.BackendError:
     """Ask the model, and give the error. Its reason says that no server got the request."""
     with pytest.raises(reliacode.BackendError) as caught:
-        ask(kind, f"{scheme}://models.example.org", max_retries=3, **more)
+        ask(kind, f"{scheme}://models.example.org", **{"max_retries": 3} | more)
     error = caught.value
-    assert (error.reason, error.status) == ("proxy_refused", None)
+    assert (error.reason, error.status) == (reason, None)
     assert error.endpoint == f"{scheme}://models.example.org{PATHS[kind]}"
     return error
 
@@ -224,8 +234,8 @@ def refused(kind: type, scheme: str, **more: object) -> reliacode.BackendError:
     [
         (403, "403 Forbidden", REFUSED),
         (407, "407 Proxy Authentication Required", WANTS_A_LOGIN),
-        (502, "502 Bad Gateway", REFUSED),
-        (599, "599", REFUSED),
+        (429, "429 Too Many Requests", REFUSED),
+        (499, "499", REFUSED),
     ],
 )
 def test_a_proxy_that_refuses_is_named_without_its_address(
@@ -241,7 +251,7 @@ def test_a_proxy_that_refuses_is_named_without_its_address(
     address = f"127.0.0.1:{proxy.port}"
     proxy.refusal = (status, f"{address} refuses someone:{PASSWORD}")
     monkeypatch.setenv("HTTPS_PROXY", f"http://someone:{PASSWORD}@{address}")
-    error = refused(kind, "https")
+    error = stopped(kind, "https")
     assert str(error) == words.format(base_url=f"https{BASE_URL[kind]}", answer=answer)
     shown = "".join(traceback.format_exception(error)) + repr(error) + repr(vars(error))
     assert PASSWORD not in shown and address not in shown
@@ -257,7 +267,7 @@ def test_a_proxy_that_wants_a_password_is_known_at_an_http_address_too(
     _, proxy = servers
     proxy.refusal = (407, "Sign in first")
     monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.port}")
-    assert str(refused(kind, "http")) == WANTS_A_LOGIN.format(
+    assert str(stopped(kind, "http")) == WANTS_A_LOGIN.format(
         base_url=f"http{BASE_URL[kind]}", answer="407 Proxy Authentication Required"
     )
     assert len(proxy.asked) == 1
@@ -281,7 +291,7 @@ def test_a_refusal_without_a_status_is_given_as_httpx_words_it(
         raise httpx.ProxyError(said)
 
     monkeypatch.setenv("TEST_KEY", "not-a-real-key")
-    assert str(refused(kind, "https", transport=httpx.MockTransport(refuse))) == words.format(
+    assert str(stopped(kind, "https", transport=httpx.MockTransport(refuse))) == words.format(
         base_url=f"https{BASE_URL[kind]}", answer=said.removesuffix(".")
     )
 
@@ -314,3 +324,79 @@ def test_a_run_goes_on_when_the_proxy_lets_it_through_again(
     proxy.refusal = None
     assert [result.code for result in run().results] == ["positive"] * 3
     assert len(proxy.asked) == 4  # the third text is the only one that was sent again
+
+
+# A proxy that could not reach the server ---------------------------------------------------------
+
+COULD_NOT_REACH = (
+    "The request to {base_url} did not reach the model's server. This computer sends its requests "
+    "through a proxy, and the proxy could not reach the server ({answer}){often}. Your key and the "
+    "model are not the cause. This is usually temporary: try again later. If it goes on, check the "
+    "address in base_url."
+)
+
+
+@pytest.mark.parametrize("kind", PATHS)
+@pytest.mark.parametrize(
+    ("status", "answer"),
+    [
+        (500, "500 Internal Server Error"),
+        (502, "502 Bad Gateway"),
+        (503, "503 Service Unavailable"),
+        (504, "504 Gateway Timeout"),
+        (599, "599"),
+    ],
+)
+def test_a_proxy_that_could_not_reach_the_server_is_asked_again(
+    status: int,
+    answer: str,
+    kind: type,
+    servers: tuple[LocalServer, LocalServer],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """As often as ``max_retries`` says, like a server with the same status. As in a refusal, the
+    proxy's address and its own words stay out, also out of the log."""
+    model, proxy = servers
+    address, clock = f"127.0.0.1:{proxy.port}", FakeClock(step=0)
+    proxy.refusal = (status, f"{address} does not know someone:{PASSWORD}")
+    monkeypatch.setenv("HTTPS_PROXY", f"http://someone:{PASSWORD}@{address}")
+    error = stopped(kind, "https", "proxy_error", sleep=clock.sleep, clock=clock)
+    assert clock.sleeps == [1.0, 2.0, 4.0]
+    assert proxy.asked == [("models.example.org:443", False)] * 4
+    assert model.asked == []
+    assert str(error) == COULD_NOT_REACH.format(
+        base_url=f"https{BASE_URL[kind]}",
+        answer=answer,
+        often=", 4 times in a row over 7 seconds",
+    )
+    tries = [message for message in caplog.messages if "trying again" in message]
+    assert len(tries) == 3
+    assert all(f"could not be reached by the proxy ({answer});" in message for message in tries)
+    shown = "".join(traceback.format_exception(error)) + repr(vars(error)) + caplog.text
+    assert PASSWORD not in shown and address not in shown
+
+
+@pytest.mark.parametrize("kind", PATHS)
+def test_the_next_try_gets_the_answer(kind: type, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TEST_KEY", "not-a-real-key")
+    message = anthropic_message if kind is reliacode.AnthropicBackend else completion
+    busy, clock = httpx.ProxyError("503 Service Unavailable"), FakeClock()
+    server = FakeServer(busy, httpx.Response(200, json=message("from the model")))
+    settings = {"transport": server.transport, "sleep": clock.sleep, "max_retries": 1}
+    assert ask(kind, "https://models.example.org", **settings) == "from the model"
+    assert len(server.requests) == 2
+    assert clock.sleeps == [1.0]
+
+
+@pytest.mark.parametrize("kind", PATHS)
+def test_without_another_try_the_error_does_not_count_the_tries(
+    kind: type, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_KEY", "not-a-real-key")
+    server = FakeServer(httpx.ProxyError("504 Gateway Timeout"))
+    error = stopped(kind, "https", "proxy_error", max_retries=0, transport=server.transport)
+    assert str(error) == COULD_NOT_REACH.format(
+        base_url=f"https{BASE_URL[kind]}", answer="504 Gateway Timeout", often=""
+    )
+    assert len(server.requests) == 1

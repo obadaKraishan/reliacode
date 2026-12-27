@@ -386,6 +386,12 @@ All notable changes to this project are recorded here. The format follows
   - A state file keeps the answers from before, as after any stop.
   - `code_in_batches()` no longer asks you to look for such a batch in the Claude Console, because
     Anthropic never got it.
+- When the proxy of your computer could not reach the server (it answers with status 500 or more,
+  such as 502, 503 or 504), the request is tried again, as often as `max_retries` says. Before, one
+  such answer ended the run, while the same status from the server was tried again.
+  - This holds for a batch too. No server got the request, so nothing is paid twice.
+  - If the problem stays, the error says that the proxy could not reach the server, and to try again
+    later. Its `reason` is `proxy_error`.
 - The quickstart works on Windows as Windows is delivered. PowerShell can refuse the line that turns
   on the environment, so the page now starts in the Command Prompt. The checks on GitHub follow the
   page on Windows, macOS and Linux, with the built package.
