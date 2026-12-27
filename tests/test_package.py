@@ -3,11 +3,14 @@ from pathlib import Path
 
 import reliacode
 
-WORKFLOWS = Path(__file__).parent.parent / ".github" / "workflows"
+ROOT = Path(__file__).parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
 
 
-def test_version_is_a_development_version() -> None:
-    assert reliacode.__version__.startswith("0.1.0")
+def test_the_version_is_the_one_in_pyproject_toml() -> None:
+    """After a change of the version, "uv sync" installs the package again with the new one."""
+    settings = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert re.findall(r'^version = "(.+)"$', settings, re.MULTILINE) == [reliacode.__version__]
 
 
 def test_every_action_is_pinned_to_a_commit() -> None:

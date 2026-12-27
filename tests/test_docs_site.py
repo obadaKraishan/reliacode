@@ -75,9 +75,16 @@ def test_the_sidebar_leads_to_every_page_and_to_files_that_exist() -> None:
             assert (ROOT / link.removeprefix(f"{MAIN}/blob/main/")).is_file(), link
 
 
-def test_the_citation_names_this_version() -> None:
-    """When it fails after a release, the whole page needs a look: it says there is none yet."""
-    assert PAGES["citing"].count(CONF["release"]) == 2
+def test_the_citation_names_the_last_release() -> None:
+    """The CHANGELOG has the releases. A version that is still being written is not one of them, so
+    the page need not change with every version. Before the first release, it says there is none."""
+    changes = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    released = re.findall(r"^## \[(\d[^\]]*)\]", changes, re.MULTILINE)
+    page = PAGES["citing"]
+    assert ("There is no release yet" in page) == (not released)
+    if released:
+        assert f"(Version {released[0]})" in page
+        assert f"  version = {{{released[0]}}}," in page
 
 
 @pytest.mark.parametrize("file", ["README.md", "CONTRIBUTING.md", "CHANGELOG.md", "pyproject.toml"])
