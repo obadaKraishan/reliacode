@@ -18,9 +18,9 @@ wrote them. This page and the repository show none of them, and every example is
 - **Neither model codes as well as one person.** For the attacks, `gpt-oss:20b` reaches an alpha of
   0.48 with the crowd and `granite4:3b` 0.39, where a single coder has 0.55. For the aggression,
   they are further off: 0.34 and 0.13, where a single coder has 0.57.
-- **Both see far too many attacks.** They find nine in ten of the crowd's attacks. But in more than
-  half of the comments that they call an attack, the crowd sees none. So `granite4:3b` counts 30.4%
-  attacks in this collection and `gpt-oss:20b` 25.7%, where the crowd counts 12.2%.
+- **Both see far too many attacks.** They find nine in ten of the crowd's attacks. But for more than
+  half of the comments that they call an attack, the crowd's vote says no attack. So `granite4:3b`
+  counts 30.4% attacks in this collection and `gpt-oss:20b` 25.7%, where the crowd counts 12.2%.
 - **Two models that agree can be wrong together.** The alpha of the models with each other is 0.68
   for the attacks and 0.70 for the aggression, higher than with people. But with the attacks, they
   share most of their mistakes.
@@ -483,8 +483,8 @@ modest one. The human codes do most of the work.
 
 ### What to do with such codes
 
-- **Judge no single comment by them, and no person.** In more than half of the comments that these
-  models call an attack, the crowd sees none.
+- **Judge no single comment by them, and no person.** For more than half of the comments that these
+  models call an attack, the crowd's vote says no attack.
 - **For a share, have people code a few hundred texts, drawn at random.** They correct the model's
   count, and the model's codes make the figure a little more precise.
 - **For better codes, improve the codebook or take a larger model.** Test it on texts that are not
