@@ -393,6 +393,8 @@ All notable changes to this project are recorded here. The format follows
   On Windows it said `export`, which Windows does not know.
 - On Windows, too, the last state file of `code_in_batches()` is there after a loss of power. Before,
   the one before it could come back, and then a batch would have been sent and paid for twice.
+- The README's links are full addresses, so they also work on PyPI, which shows the README on a page
+  of its own. A link to a guide leads to the site.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,
