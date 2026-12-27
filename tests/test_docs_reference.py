@@ -138,7 +138,7 @@ def test_the_example_of_a_function_prints_what_it_shows(
 
     api, client = FakeBatchAPI(answer, polls=0), httpx.Client
     monkeypatch.setattr(
-        httpx, "Client", lambda *, transport, timeout: client(transport=api.transport)
+        httpx, "Client", lambda *, transport, **settings: client(transport=api.transport)
     )
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-for-the-docs")
     listed = re.search(r"they use its files, and its ([^.]+)\.", START)

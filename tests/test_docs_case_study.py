@@ -79,8 +79,8 @@ def steps(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, object]]:
         patch.setattr(
             httpx,
             "Client",
-            lambda *, transport, timeout: client(
-                transport=httpx.MockTransport(servers), timeout=timeout
+            lambda *, transport, **settings: client(
+                transport=httpx.MockTransport(servers), **settings
             ),
         )
         return run_blocks(BLOCKS, "docs/case-studies/economic-news.md")

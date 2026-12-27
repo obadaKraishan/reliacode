@@ -51,8 +51,8 @@ def mock_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict]:
 
     real_client = httpx.Client
 
-    def client(*, transport: object = None, timeout: float) -> httpx.Client:
-        return real_client(transport=httpx.MockTransport(answer), timeout=timeout)
+    def client(*, transport: object = None, **settings: object) -> httpx.Client:
+        return real_client(transport=httpx.MockTransport(answer), **settings)
 
     monkeypatch.setattr(httpx, "Client", client)
     shutil.copytree(ROOT / "examples", tmp_path / "examples")

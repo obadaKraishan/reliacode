@@ -63,7 +63,7 @@ def steps(tmp_path_factory: pytest.TempPathFactory, page: Ollama) -> list[dict[s
         patch.setattr(
             httpx,
             "Client",
-            lambda *, transport, timeout: client(transport=page.transport, timeout=timeout),
+            lambda *, transport, **settings: client(transport=page.transport, **settings),
         )
         return [step | {"folder": folder} for step in run_blocks(BLOCKS, PAGE)]
 

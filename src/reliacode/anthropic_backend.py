@@ -41,6 +41,7 @@ from reliacode.backends import (
     _check_number,
     _check_whole,
     _count,
+    _http_client,
     _refuse_credential_fields,
     _retry_after,
     _said,
@@ -116,7 +117,10 @@ class AnthropicBackend:
         extra_body: extra request fields, sent as given in every request and recorded in every
             response's ``parameters.extra_body``. Fields the backend sets itself are refused,
             and so is any field whose name looks like a credential.
-        base_url: the API's address, ``"https://api.anthropic.com"`` by default.
+        base_url: the API's address, ``"https://api.anthropic.com"`` by default. If your
+            computer uses a proxy, the requests go through it, but never those to this computer:
+            to ``localhost``, ``::1``, ``0.0.0.0``, an address that begins with ``127.``, or a
+            name that ends in ``.localhost``.
         api_version: the ``anthropic-version`` header, which is recorded in every response. The
             default is the version this backend was written for.
         timeout: how many seconds to wait for each answer.
@@ -196,7 +200,7 @@ class AnthropicBackend:
         self.max_retries = _check_whole("max_retries", max_retries, minimum=0)
         self._sleep = sleep
         self._clock = clock
-        self._client = httpx.Client(transport=transport, timeout=self.timeout)
+        self._client = _http_client(self.base_url, transport, self.timeout)
 
     @property
     def endpoint(self) -> str:

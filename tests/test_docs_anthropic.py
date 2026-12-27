@@ -80,8 +80,8 @@ def invented_api(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> InventedAPI
     api = InventedAPI()
     real_client = httpx.Client
 
-    def client(*, transport: object = None, timeout: float) -> httpx.Client:
-        return real_client(transport=api.transport, timeout=timeout)
+    def client(*, transport: object = None, **settings: object) -> httpx.Client:
+        return real_client(transport=api.transport, **settings)
 
     monkeypatch.setattr(httpx, "Client", client)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-for-the-docs")
