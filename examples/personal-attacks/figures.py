@@ -24,7 +24,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from functools import cache
-from itertools import accumulate, chain, count, islice
+from itertools import accumulate, chain, count, islice, product
 from pathlib import Path
 from statistics import mean, median_low
 from typing import NamedTuple
@@ -628,12 +628,11 @@ def all_tables(figures: dict) -> dict[str, str]:
     }
     for question in CODES:
         tables[f"Who agrees with the crowd: {question}"] = who_agrees(figures, question)
-    for question, codes in CODES.items():
-        tables[f"The models' codes for each standard: {question}"] = table(
-            ["Model", "The crowd", *(f"`{code}`" for code in codes), "No code"],
+    for (question, codes), model in product(CODES.items(), MODELS):
+        tables[f"The crowd's code by that of {model}: {question}"] = table(
+            ["The crowd", *(f"`{code}`" for code in codes), "No code"],
             [
-                [f"`{model}`", f"`{code}`", *(f"{times:,}" for times in row.values())]
-                for model in MODELS
+                [f"`{code}`", *(f"{times:,}" for times in row.values())]
                 for code, row in models[model][question]["table"].items()
             ],
         )
