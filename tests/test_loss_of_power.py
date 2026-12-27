@@ -330,7 +330,8 @@ def test_the_waits_change_no_byte_of_the_files(
     api: FakeBatchAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The version before the waits wrote the two fixtures, with the same calls. A test in
-    test_code_state.py does the same for the state file of code()."""
+    test_code_state.py does the same for the state file of code(). The state file of batches has the
+    line ends of the system that writes it, and the fixture comes from a Mac."""
     for module in (reliacode.backends, reliacode.coding, reliacode.batches):
         monkeypatch.setattr(module, "utc_now", lambda: NOON)
     texts = dict(list(TEXTS.items())[:4])
@@ -341,7 +342,10 @@ def test_the_waits_change_no_byte_of_the_files(
         ("ledger.jsonl", "ledger_v3.jsonl"),
         ("state.json", "batch_state_v1.json"),
     ):
-        assert (tmp_path / name).read_bytes() == (FIXTURES / before).read_bytes()
+        expected = (FIXTURES / before).read_bytes()
+        if name == "state.json":
+            expected = expected.replace(b"\n", os.linesep.encode())
+        assert (tmp_path / name).read_bytes() == expected
 
 
 # How to wait -------------------------------------------------------------------------------------
