@@ -46,9 +46,12 @@ called back.
   the proxy would get your texts. Set `NO_PROXY=localhost,127.0.0.1` in the terminal before you
   start Python. Requests to your own computer then go there directly.
 - **Know what stays on the disk.** [What the files keep](#what-the-files-keep) is about reliacode's
-  own files. A server can keep something too. For models that run with Apple's MLX, Ollama saves the
-  state of a conversation until 24 hours after its last use. `OLLAMA_KV_CACHE_DISK_SIZE=0` turns
-  that off.
+  own files. A server can keep something too. For models that run with Apple's MLX, [Ollama saves
+  conversations](https://docs.ollama.com/faq#how-do-i-control-the-mlx-conversation-cache) on the
+  disk, with your texts in them. While it runs, it deletes those that were not used for 24 hours.
+  But with `OLLAMA_NOPRUNE=1`, as in the case study below, it skips this clean-up, and your texts
+  can stay for much longer. If they must not stay on the disk, start Ollama with
+  `OLLAMA_KV_CACHE_DISK_SIZE=0`. Then it saves no conversation.
 - **Try it without a network.** Turn off the Wi-Fi and code a few invented texts. If that works, no
   step needs the internet.
 

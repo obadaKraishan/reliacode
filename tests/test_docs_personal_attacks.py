@@ -29,6 +29,7 @@ from study_scripts import run_blocks
 PAGE = "docs/case-studies/personal-attacks.md"
 DOC = (CASE.parent.parent / PAGE).read_text(encoding="utf-8")
 README = (CASE / "README.md").read_text(encoding="utf-8")
+PRIVACY = (CASE.parent.parent / "docs" / "privacy.md").read_text(encoding="utf-8")
 BLOCKS = re.findall(r"```(\w+)\n(.*?)```", DOC, flags=re.DOTALL)
 COMMENTS = {str(number): f"invented comment {number}" for number in range(1, 5)}
 GRANITE, GPT_OSS = ask_models.MODELS
@@ -132,6 +133,10 @@ def test_every_text_starts_the_same_server() -> None:
     names = re.findall(r"\b(OLLAMA_\w+)=", SECOND_OLLAMA)
     assert len(names) == 6
     assert all(f"(`{name}`)" in DOC for name in names)
+    # OLLAMA_NOPRUNE can also leave texts on the disk, so what prevents that stands beside it.
+    for text in (DOC, PRIVACY):
+        (part,) = [each for each in re.split(r"\n(?=- |\n)", text) if "`OLLAMA_NOPRUNE" in each]
+        assert "`OLLAMA_KV_CACHE_DISK_SIZE=0`" in part
 
 
 def test_the_codebook_on_the_page_is_the_one_of_the_study() -> None:
@@ -236,6 +241,7 @@ def test_every_figure_in_the_text_is_a_committed_one() -> None:
         "takes 14 GB on the disk",
         f"**Its context has {calls['large']['context']:,} tokens**",
         f"`max_tokens={ask_models.SETTINGS[GPT_OSS]['max_tokens']}`",
+        "set `OLLAMA_KV_CACHE_DISK_SIZE=0` too",
         f"`gpt-oss:20b` writes about {written['large']:.0f} tokens for a comment and `granite4:3b` "
         f"about {written['small']:.0f},",
         "with 64 GB of memory",

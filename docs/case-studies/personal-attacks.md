@@ -170,8 +170,11 @@ ollama serve
   (`OLLAMA_MAX_LOADED_MODELS`). That takes less memory, and nothing else slows the run down.
 - **It uses no model on Ollama's own servers** (`OLLAMA_NO_CLOUD`). There, the texts would leave
   the computer. [Privacy](../privacy.md#how-to-keep-them-there) names the other ways out.
-- **It deletes nothing** (`OLLAMA_NOPRUNE`). Otherwise, Ollama deletes files at its start that
-  belong to no model, such as an unfinished download.
+- **It skips Ollama's clean-up** (`OLLAMA_NOPRUNE`). Otherwise, Ollama deletes files at its start
+  that belong to no model, such as an unfinished download. But there is a second effect. For models
+  that run with Apple's MLX, Ollama saves conversations on the disk, and without the clean-up, old
+  ones can stay there. Neither model here runs with MLX. For texts that must not stay on the disk,
+  set `OLLAMA_KV_CACHE_DISK_SIZE=0` too ([Privacy](../privacy.md#how-to-keep-them-there)).
 
 The code on this page runs in a copy of the repository. [Run it again](#run-it-again) has the
 commands. Start `uv run python` there and read the codebook. A model on your own computer costs
