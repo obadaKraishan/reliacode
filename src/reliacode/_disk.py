@@ -47,16 +47,19 @@ def wait_for_name(path: Path) -> None:
     """Wait until the drive has the name of a file that was just created or replaced.
 
     The name is in the folder, not in the file: without this, a loss of power could bring back the
-    old file, or none. Windows does not let a program open a folder, so there is nothing to do.
+    old file, or none. Windows does not let a program open a folder. There, a wait for the file
+    under its new name takes the name along.
     """
-    try:
-        folder = os.open(path.parent, os.O_RDONLY)
-    except OSError:
+    for place, how in ((path.parent, os.O_RDONLY), (path, os.O_RDWR)):
+        try:
+            handle = os.open(place, how)
+        except OSError:
+            continue
+        try:
+            wait_for_drive(handle)
+        finally:
+            os.close(handle)
         return
-    try:
-        wait_for_drive(folder)
-    finally:
-        os.close(folder)
 
 
 def write_whole(path: Path, content: bytes) -> None:

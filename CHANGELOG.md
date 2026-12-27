@@ -386,6 +386,8 @@ All notable changes to this project are recorded here. The format follows
   - A state file keeps the answers from before, as after any stop.
   - `code_in_batches()` no longer asks you to look for such a batch in the Claude Console, because
     Anthropic never got it.
+- On Windows, too, the last state file of `code_in_batches()` is there after a loss of power. Before,
+  the one before it could come back, and then a batch would have been sent and paid for twice.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,
