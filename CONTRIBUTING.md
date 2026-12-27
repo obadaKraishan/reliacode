@@ -15,7 +15,7 @@ and small pull requests help the most. Everyone who takes part agrees to follow 
   the approach before you write code.
 
 ## Development setup
-reliacode uses [uv](https://docs.astral.sh/uv/) and supports Python 3.10 to 3.13.
+reliacode uses [uv](https://docs.astral.sh/uv/) and supports Python 3.10 to 3.15.
 
 ```bash
 git clone https://github.com/obadaKraishan/reliacode
@@ -40,12 +40,13 @@ uv run --python 3.13 --group docs sphinx-build -n -W --keep-going -b html docs d
 2. Work on a branch named for the change, such as `feature/backend-adapter` or `fix/yaml-tabs`,
    in small commits.
 3. Open one pull request per issue, and write `Closes #N` in its description.
-4. Merge when every check is green: the four Python versions, LaTeX and the documentation site.
-   Pull requests are merged with a merge commit, never squashed, so the history keeps every commit.
+4. Merge when every check is green: every Python version, the oldest and the newest versions of the
+   packages that reliacode needs, LaTeX and the documentation site. Pull requests are merged with a
+   merge commit, never squashed, so the history keeps every commit.
 
 ## Pull requests
 - Keep each pull request to one change, with tests for new behavior and for every bug fix.
-- Run the tests and ruff before you push. CI runs both on Python 3.10, 3.11, 3.12 and 3.13.
+- Run the tests and ruff before you push. CI runs both on every Python from 3.10 to 3.15.
 - Add a line to the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md).
 - Write error messages and documentation for researchers: plain words, with an example where it
   helps.

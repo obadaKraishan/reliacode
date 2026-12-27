@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 import reliacode
 
 ROOT = Path(__file__).parent.parent
@@ -22,6 +24,20 @@ def test_the_import_prints_nothing() -> None:
         [sys.executable, "-c", "import reliacode"], capture_output=True, text=True, timeout=60
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_github_tries_every_python_that_the_package_names() -> None:
+    """The lowest versions of what reliacode needs belong to the oldest Python, and the newest ones
+    to the newest."""
+    settings = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    named = re.findall(r'"Programming Language :: Python :: (3\.\d+)"', settings)
+    assert f'requires-python = ">={named[0]}"' in settings
+    jobs = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    assert jobs["test"]["strategy"]["matrix"]["python-version"] == named
+    ends = jobs["versions"]["strategy"]["matrix"]["include"]
+    assert [each["python-version"] for each in ends] == [named[0], named[-1]]
+    guide = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert f"supports Python {named[0]} to {named[-1]}." in guide
 
 
 def test_every_action_is_pinned_to_a_commit() -> None:
