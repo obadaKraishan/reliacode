@@ -7,9 +7,9 @@ reliacode's files keep of them.
 ## Where the texts go
 
 Each request to a model holds one of your texts, the words of the codebook and the settings, but not
-the id of the text. It goes to the address of your backend, through a proxy if your computer uses
-one. reliacode contacts no other address, and reports its use to nobody. So it matters where the
-model runs:
+the id of the text. It goes to the address of your backend. If your computer uses a proxy, the
+request goes through it, unless the address is your own computer. reliacode contacts no other
+address, and reports its use to nobody. So it matters where the model runs:
 
 - **On your own computer**, for example with Ollama: the texts stay there.
 - **On a server of your university or group**, for example with vLLM: the texts go to that server.
@@ -41,10 +41,11 @@ called back.
   another way.
 - **Give the backend an address of this computer.** It begins with `http://localhost` or
   `http://127.0.0.1`.
-- **Look out for a proxy.** Some computers send every request through one, for example because a
-  university has set it up. reliacode then does the same, even with a request to `localhost`, so
-  the proxy would get your texts. Set `NO_PROXY=localhost,127.0.0.1` in the terminal before you
-  start Python. Requests to your own computer then go there directly.
+- **Look out for a proxy when you use other programs.** Some computers send every request through
+  one, for example because a university has set it up. reliacode avoids it by itself: its requests
+  to an address of this computer go straight there. Another program may not do that, and then the
+  proxy gets your texts. So set `NO_PROXY=localhost,127.0.0.1` in the terminal before you start that
+  program.
 - **Know what stays on the disk.** [What the files keep](#what-the-files-keep) is about reliacode's
   own files. A server can keep something too. For models that run with Apple's MLX, [Ollama saves
   conversations](https://docs.ollama.com/faq#how-do-i-control-the-mlx-conversation-cache) on the

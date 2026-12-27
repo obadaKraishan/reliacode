@@ -41,6 +41,15 @@ def test_the_request_goes_to_the_chat_completions_endpoint() -> None:
     assert request.headers["content-type"] == "application/json"
 
 
+@pytest.mark.parametrize("address", [LOCAL, "https://api.example.org/v1"])
+def test_a_request_waits_as_long_as_the_timeout_says(address: str) -> None:
+    server = FakeServer(ok())
+    OpenAICompatibleBackend(address, "tiny-model", timeout=7, transport=server.transport).complete(
+        MESSAGES
+    )
+    assert {*server.requests[0].extensions["timeout"].values()} == {7}
+
+
 def test_the_body_holds_the_model_the_messages_and_temperature_zero() -> None:
     server = FakeServer(ok())
     backend_for(server).complete(MESSAGES)

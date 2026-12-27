@@ -365,6 +365,10 @@ All notable changes to this project are recorded here. The format follows
 - What reliacode writes now survives a loss of power. It waits until the drive has each line of a
   ledger, each finished text in a state file of `code()`, and the state file of `code_in_batches()`,
   which says which batches were sent. A wait takes a few milliseconds. The files stay the same.
+- A request to your own computer never goes through a proxy. Before, a proxy that was set on the
+  computer got even the requests to `localhost`, with the texts in them. Both backends now go
+  straight there, and `NO_PROXY` is not needed for it. Requests to any other address go through the
+  proxy as before.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

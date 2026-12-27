@@ -434,6 +434,8 @@ _KEY_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 _KEY_CHARACTERS = re.compile(r"[\x21-\x7e]+")
 _HIDDEN = "[key hidden]"
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+#: Every address that begins with 127. leads to this computer, also a short one such as 127.1.
+_LOOPBACK = re.compile(r"127(\.\d+){1,3}")
 #: Words with which servers say that a model does not exist.
 _MODEL_WORD = re.compile(r"\bmodel", re.IGNORECASE)
 _MISSING_WORDS = re.compile(
@@ -463,7 +465,10 @@ class OpenAICompatibleBackend:
 
     Args:
         base_url: the server's address, up to and including the version part, such as
-            ``"http://localhost:11434/v1"`` for a local Ollama server.
+            ``"http://localhost:11434/v1"`` for a local Ollama server. If your computer uses a
+            proxy, the requests go through it, but never those to this computer: to ``localhost``,
+            ``::1``, ``0.0.0.0``, an address that begins with ``127.``, or a name that ends in
+            ``.localhost``.
         model: the model's name, as the server knows it, such as ``"granite4:3b"``.
         api_key_env: the *name* of the environment variable that holds the API key, such as
             ``"OPENROUTER_API_KEY"``, or ``None`` for a local server that needs no key. The key
@@ -533,7 +538,7 @@ class OpenAICompatibleBackend:
         self.structured_output = structured_output
         self._sleep = sleep
         self._clock = clock
-        self._client = httpx.Client(transport=transport, timeout=self.timeout)
+        self._client = _http_client(self.base_url, transport, self.timeout)
 
     @property
     def endpoint(self) -> str:
@@ -932,6 +937,29 @@ def _check_base_url(base_url: object) -> str:
     if parts.scheme not in ("http", "https") or not host:
         raise ValueError(f"base_url should start with http:// or https:// and a server, {example}.")
     return url
+
+
+def _on_this_computer(base_url: str) -> bool:
+    """True for an address that always leads to this computer. A name such as 127.0.0.1.example.org
+    begins with 127. too, but it can lead anywhere."""
+    host = (urlsplit(base_url).hostname or "").rstrip(".")
+    return host in _LOCAL_HOSTS or host.endswith(".localhost") or bool(_LOOPBACK.fullmatch(host))
+
+
+def _http_client(
+    base_url: str, transport: httpx.BaseTransport | None, timeout: float
+) -> httpx.Client:
+    """The client that sends a backend's requests. For a server on this computer, it uses no proxy.
+
+    By itself, httpx sends every request through the proxy that is set on the computer, also one to
+    ``localhost``. Then the proxy gets the texts.
+    """
+    if not _on_this_computer(base_url):
+        return httpx.Client(transport=transport, timeout=timeout)
+    # trust_env=False leaves out SSL_CERT_FILE and SSL_CERT_DIR too. A server on this computer can
+    # need them for a certificate of its own, so httpx reads them here as it does for any address.
+    certificates = httpx.create_ssl_context()
+    return httpx.Client(transport=transport, timeout=timeout, trust_env=False, verify=certificates)
 
 
 #: The request fields the backend sets itself, and what to use instead.

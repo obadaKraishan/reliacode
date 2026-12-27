@@ -62,9 +62,7 @@ def do_the_quickstart(folder: Path, patch: pytest.MonkeyPatch) -> Done:
     patch.setattr(
         httpx,
         "Client",
-        lambda *, transport, timeout: client(
-            transport=httpx.MockTransport(answer), timeout=timeout
-        ),
+        lambda *, transport, **settings: client(transport=httpx.MockTransport(answer), **settings),
     )
     clock = TickingClock(TickingClock().now.replace(month=12, day=24))
     patch.setattr(backends, "utc_now", clock)

@@ -14,7 +14,8 @@ def _blocked(*args: object, **kwargs: object) -> None:
 
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every test runs with sockets blocked, so no test can reach a real server."""
+    """Every test runs with sockets blocked, so no test can reach a real server. Only the tests in
+    test_proxy.py open the way again, to two servers of their own on this computer."""
     monkeypatch.setattr(socket.socket, "connect", _blocked)
     monkeypatch.setattr(socket.socket, "connect_ex", _blocked)
     monkeypatch.setattr(socket, "getaddrinfo", _blocked)
