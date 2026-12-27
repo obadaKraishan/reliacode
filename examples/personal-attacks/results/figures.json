@@ -302,6 +302,35 @@
     "not_aggressive": 19
    }
   },
+  "added_when_the_answers_were_known": {
+   "mistakes_on_the_attack": {
+    "granite4:3b": 1228,
+    "gpt-oss:20b": 952,
+    "shared": 701
+   },
+   "marked_by_a_coder": {
+    "granite4:3b": {
+     "no_attack": {
+      "comments": 4105,
+      "marked": 1390
+     },
+     "attack": {
+      "comments": 1160,
+      "marked": 930
+     }
+    },
+    "gpt-oss:20b": {
+     "no_attack": {
+      "comments": 4386,
+      "marked": 1554
+     },
+     "attack": {
+      "comments": 879,
+      "marked": 766
+     }
+    }
+   }
+  },
   "people": {
    "attack": {
     "one_against_the_others": {

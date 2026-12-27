@@ -340,6 +340,44 @@ def test_the_script_writes_every_figure_and_finds_them_again(
 # The committed results ---------------------------------------------------------------------------
 
 
+def test_the_figures_that_were_added_when_the_answers_were_known() -> None:
+    """Both are counted here once more, straight from the two tables of codes."""
+    marks, wrong = Counter(), {model: set() for model in figures.MODELS}
+    crowd = figures.table_of(load.HUMAN_CODES)
+    models = figures.table_of(figures.RESULTS / "model_codes.csv")
+    for row, given in zip(crowd, models, strict=True):
+        assert row["number"] == given["number"]
+        coders, attack = int(row["coders"]), int(row["attack"])
+        for model in figures.MODELS:
+            code = given[f"{model} attack"]
+            if code and 2 * attack <= coders:  # no attack by the vote
+                marks[model, code, "some" if attack else "none"] += 1
+            if code and (code == "attack") != (2 * attack > coders):
+                wrong[model].add(row["number"])
+    assert marks == {
+        ("granite4:3b", "attack", "some"): 930,
+        ("granite4:3b", "attack", "none"): 230,
+        ("granite4:3b", "no_attack", "some"): 1390,
+        ("granite4:3b", "no_attack", "none"): 2715,
+        ("gpt-oss:20b", "attack", "some"): 766,
+        ("gpt-oss:20b", "attack", "none"): 113,
+        ("gpt-oss:20b", "no_attack", "some"): 1554,
+        ("gpt-oss:20b", "no_attack", "none"): 2832,
+    }
+    added = RECORD["added_when_the_answers_were_known"]
+    for model, codes in added["marked_by_a_coder"].items():
+        table = RECORD["models"][model]["attack"]["table"]["no_attack"]
+        for code, row in codes.items():
+            assert row["marked"] == marks[model, code, "some"]
+            assert row["comments"] == row["marked"] + marks[model, code, "none"] == table[code]
+    assert added["mistakes_on_the_attack"] == {
+        "granite4:3b": len(wrong["granite4:3b"]),
+        "gpt-oss:20b": len(wrong["gpt-oss:20b"]),
+        "shared": len(set.intersection(*wrong.values())),
+    }
+    assert added["mistakes_on_the_attack"]["shared"] == 701
+
+
 def without_averages(value: object) -> object:
     if isinstance(value, dict):
         return {name: without_averages(each) for name, each in value.items() if name != "average"}

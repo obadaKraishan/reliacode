@@ -368,6 +368,30 @@ def confusion(model: str, question: str) -> dict[str, dict[str, int]]:
     return {each: {code: pairs[each, code] for code in (*codes, "missing")} for each in codes}
 
 
+def against_the_vote(model: str) -> dict[str, str]:
+    """The model's codes for the attack that are not those of the vote, by our number."""
+    vote = standards("attack")
+    return {n: code for n, code in codes_of(model, "attack").items() if code != vote[n]}
+
+
+def mistakes_on_the_attack() -> dict[str, int]:
+    """How many comments each model codes against the vote, and how many of these both do."""
+    first, second = (against_the_vote(model) for model in MODELS)
+    sizes = map(len, (first, second, first.items() & second.items()))
+    return dict(zip((*MODELS, "shared"), sizes, strict=True))
+
+
+def marked_by_a_coder(model: str) -> dict[str, dict[str, int]]:
+    """The comments without an attack by the vote, by the model's code: how many there are, and in
+    how many of them at least one coder marked an attack."""
+    given, vote, coders = codes_of(model, "attack"), standards("attack"), archive("attack")
+    found = {}
+    for code in CODES["attack"]:
+        marks = [coders[n][1] for n in given if (given[n], vote[n]) == (code, "no_attack")]
+        found[code] = {"comments": len(marks), "marked": sum(each > 0 for each in marks)}
+    return found
+
+
 def model_prevalence(
     model: str, question: str, sample: Iterable[int]
 ) -> reliacode.VariablePrevalence:
@@ -509,6 +533,11 @@ def all_figures() -> dict:
             "models": {model: figures_of(model) for model in MODELS},
             "model_against_model": {question: model_against_model(question) for question in CODES},
             "attack_without_aggression": the_crowd_without_aggression(),
+            # Neither of these two is in the list of SETUP.md.
+            "added_when_the_answers_were_known": {
+                "mistakes_on_the_attack": mistakes_on_the_attack(),
+                "marked_by_a_coder": {model: marked_by_a_coder(model) for model in MODELS},
+            },
         }
         for question in CODES:
             draws = [each.result() for each in among[question]]
@@ -636,6 +665,17 @@ def all_tables(figures: dict) -> dict[str, str]:
                 for code, row in models[model][question]["table"].items()
             ],
         )
+    marked = figures["added_when_the_answers_were_known"]["marked_by_a_coder"]
+    tables["At least one coder marked an attack (not in the list of SETUP.md)"] = table(
+        ["At least one coder marked an attack", *(f"`{model}`" for model in MODELS)],
+        [
+            [name, *(marked_of(marked[model][code]) for model in MODELS)]
+            for name, code in (
+                ("In the false alarms", "attack"),
+                ("Where the model and the vote say no attack", "no_attack"),
+            )
+        ],
+    )
     tables["The share of attacks in this collection"] = table(
         ["In this collection", "The model alone", "The 300 alone", "With PPI++", "Every vote"],
         [
@@ -725,6 +765,11 @@ def holds(row: Mapping[str, float], name: str) -> list[str]:
 
 def share_of(row: Mapping[str, int]) -> float:
     return row["not_aggressive"] / max(row["attacks"], 1)
+
+
+def marked_of(row: Mapping[str, int]) -> str:
+    share = row["marked"] / max(row["comments"], 1)
+    return f"{row['marked']:,} of {row['comments']:,} ({share:.0%})"
 
 
 # The files in results/ ---------------------------------------------------------------------------

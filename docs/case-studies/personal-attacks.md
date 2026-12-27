@@ -378,10 +378,27 @@ of the 734 attacks. But it also sees one in 1,160 comments that have none by the
 
 So most mistakes go one way. For each attack that it misses, `granite4:3b` gives 17 false alarms,
 and `gpt-oss:20b` gives 12. Of the comments that they call an attack, 64% and 57% have none by the
-vote. Some of the coders may have seen one there too, but no more than half of them.
+vote.
 
-With the aggression, it is the same. `granite4:3b` uses the level `slight` for only 4 comments and
-goes straight to `clear`:
+**In most of the false alarms, at least one coder marked an attack too.** The vote does not show
+that, because it takes more than half of the coders. This is how often it happens in this
+collection. The second row is there to compare:
+
+| At least one coder marked an attack | `granite4:3b` | `gpt-oss:20b` |
+| --- | --- | --- |
+| In the false alarms | 930 of 1,160 (80%) | 766 of 879 (87%) |
+| Where the model and the vote say no attack | 1,390 of 4,105 (34%) | 1,554 of 4,386 (35%) |
+
+With eight or more coders for each comment, a single mark is not rare. About a third of the
+comments have one even where the model and the vote say no attack. In the false alarms, it is more
+than twice as common.
+
+**Two figures were added when the answers were known:** this table, and the 701 mistakes that both
+models share. Neither is in the list that was fixed before the first call. So take them as a hint
+that still needs a test on other texts.
+
+With the aggression, most mistakes go one way too. `granite4:3b` uses the level `slight` for only 4
+comments and goes straight to `clear`:
 
 | The crowd | `none` | `slight` | `clear` | `very` | No code |
 | --- | --- | --- | --- | --- | --- |
@@ -488,8 +505,8 @@ modest one. The human codes do most of the work.
 - **For a share, have people code a few hundred texts, drawn at random.** They correct the model's
   count, and the model's codes make the figure a little more precise.
 - **For better codes, improve the codebook or take a larger model.** Test it on texts that are not
-  in your final figures. This study changed nothing after the first answer. So it shows what a first
-  try gives, and not the best that these models can do.
+  in your final figures. This study changed neither the codebook nor a setting after the first
+  answer. So it shows what a first try gives, and not the best that these models can do.
 
 ## 5. Print the methods text
 

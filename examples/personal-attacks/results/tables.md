@@ -81,6 +81,13 @@ Made by figures.py.
 | `clear` | 5 | 6 | 50 | 187 | 0 |
 | `very` | 3 | 0 | 8 | 130 | 0 |
 
+## At least one coder marked an attack (not in the list of SETUP.md)
+
+| At least one coder marked an attack | `granite4:3b` | `gpt-oss:20b` |
+| --- | --- | --- |
+| In the false alarms | 930 of 1,160 (80%) | 766 of 879 (87%) |
+| Where the model and the vote say no attack | 1,390 of 4,105 (34%) | 1,554 of 4,386 (35%) |
+
 ## The share of attacks in this collection
 
 | In this collection | The model alone | The 300 alone | With PPI++ | Every vote |

@@ -32,6 +32,8 @@ README = (CASE / "README.md").read_text(encoding="utf-8")
 BLOCKS = re.findall(r"```(\w+)\n(.*?)```", DOC, flags=re.DOTALL)
 COMMENTS = {str(number): f"invented comment {number}" for number in range(1, 5)}
 GRANITE, GPT_OSS = ask_models.MODELS
+#: The two figures that are not in the list of SETUP.md, as the page says.
+ADDED = RECORD["added_when_the_answers_were_known"]
 
 
 def flat(text: str) -> str:
@@ -150,12 +152,6 @@ def test_what_the_script_does_is_what_the_page_says() -> None:
     assert fetch in load.__doc__
 
 
-def against_the_vote(model: str) -> dict[str, str]:
-    """The model's codes on the attack that are not those of the vote, by comment."""
-    vote = figures.standards("attack")
-    return {n: code for n, code in figures.codes_of(model, "attack").items() if code != vote[n]}
-
-
 def off_by(model: str) -> Counter[int]:
     """How many levels the model's aggression is above the crowd's, in how many comments."""
     off, table = Counter(), RECORD["models"][model]["aggression"]["table"]
@@ -199,9 +195,7 @@ def test_every_figure_in_the_text_is_a_committed_one() -> None:
     found = {name: each["attack"]["attack"] for name, each in table.items()}
     missed = {name: each["attack"]["no_attack"] for name, each in table.items()}
     alarms = {name: each["no_attack"]["attack"] for name, each in table.items()}
-    wrong = {"small": against_the_vote(GRANITE), "large": against_the_vote(GPT_OSS)}
-    for name, each in wrong.items():
-        assert len(each) == missed[name] + alarms[name]
+    mistakes = ADDED["mistakes_on_the_attack"]
     off = {"small": off_by(GRANITE), "large": off_by(GPT_OSS)}
     harsher = {
         name: sum(n for levels, n in each.items() if levels > 0) / each.total()
@@ -247,9 +241,10 @@ def test_every_figure_in_the_text_is_a_committed_one() -> None:
         "with 64 GB of memory",
         f"(the average of {figures.DRAWS_FROM_THE_ARCHIVE} draws)",
         f"always says `no_attack` agrees with the crowd on {never['agreement']:.1%} of them",
-        f"of the {len(wrong['large'])} comments that `gpt-oss:20b` codes against the vote on the "
-        "attack, `granite4:3b` has the same wrong code for "
-        f"{len(wrong['small'].items() & wrong['large'].items())}.",
+        f"of the {mistakes[GPT_OSS]} comments that `gpt-oss:20b` codes against the vote on the "
+        f"attack, `granite4:3b` has the same wrong code for {mistakes['shared']}.",
+        f"this table, and the {mistakes['shared']} mistakes that both models share. Neither is in "
+        "the list that was fixed before the first call.",
         f"`granite4:3b` finds {found['small']} of the {found['small'] + missed['small']} attacks. "
         f"But it also sees one in {alarms['small']:,} comments",
         f"`gpt-oss:20b` finds {found['large']} of the attacks, with {alarms['large']} false alarms",
@@ -309,9 +304,15 @@ def test_what_the_text_concludes_follows_from_the_figures() -> None:
     # Always saying "none" beats the single coder in percent agreement.
     assert never["agreement"] > coder["agreement"]
     assert 0 < rows[0]["low"] < rows[0]["alpha"] < 0.15  # little better than chance
-    same = against_the_vote(GRANITE).items() & against_the_vote(GPT_OSS).items()
+    mistakes = ADDED["mistakes_on_the_attack"]
     for name, model in ((GRANITE, small), (GPT_OSS, large)):
-        assert len(same) > len(against_the_vote(name)) / 2
+        assert mistakes["shared"] > mistakes[name] / 2
+        # Most false alarms have a coder who marked an attack, more than twice as often as the
+        # comments where the model and the vote say no attack. Of these, about a third have one.
+        marked = ADDED["marked_by_a_coder"][name]
+        often = {code: each["marked"] / each["comments"] for code, each in marked.items()}
+        assert often["attack"] > max(0.5, 2 * often["no_attack"])
+        assert often["no_attack"] == pytest.approx(1 / 3, abs=0.025)
         table = model["attack"]["table"]
         hits, alarms = table["attack"]["attack"], table["no_attack"]["attack"]
         assert round(hits / (hits + table["attack"]["no_attack"]), 1) == 0.9  # nine in ten
