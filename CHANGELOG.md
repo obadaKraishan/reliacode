@@ -397,6 +397,8 @@ All notable changes to this project are recorded here. The format follows
   of its own. A link to a guide leads to the site.
 - A release on GitHub puts the package on PyPI. The workflow keeps no token. It installs and imports
   both packages first, refuses one with a `data/` folder, and waits for the maintainer's approval.
+- The package calls itself an alpha version, no longer a pre-alpha: every part planned for version 0.1
+  is there.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,
