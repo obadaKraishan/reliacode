@@ -1,9 +1,7 @@
 """docs/case-studies/economic-news.md: its Python runs in order, its tables are the ones that
 figures.py makes, and every figure in its text is one of the committed figures."""
 
-import contextlib
 import csv
-import io
 import json
 import re
 import shutil
@@ -16,6 +14,7 @@ import yaml
 import reliacode
 from economic_news_case import CASE, RECORD, ask_models, figures, load
 from helpers import FakeBatchAPI, completion
+from study_scripts import run_blocks
 
 ROOT = CASE.parent.parent
 DOC = (ROOT / "docs" / "case-studies" / "economic-news.md").read_text(encoding="utf-8")
@@ -60,8 +59,7 @@ class Servers:
 
 @pytest.fixture(scope="module")
 def steps(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, object]]:
-    """Run every Python block of the page in order, in a folder like the repository. For each
-    block, Python's names after it, with what it ``printed`` and what the page has ``shown``."""
+    """Every Python block of the page, run in order in a folder like the repository."""
     folder = tmp_path_factory.mktemp("case-study")
     study = folder / "examples" / "economic-news"
     shutil.copytree(CASE, study, ignore=shutil.ignore_patterns("data", "__pycache__"))
@@ -75,8 +73,6 @@ def steps(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, object]]:
         csv.writer(file).writerows(lines)
 
     client, servers = httpx.Client, Servers()
-    names: dict[str, object] = {}
-    done = []
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(folder)
         patch.setenv("ANTHROPIC_API_KEY", "a-made-up-key")
@@ -87,15 +83,7 @@ def steps(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, object]]:
                 transport=httpx.MockTransport(servers), timeout=timeout
             ),
         )
-        for number, (language, body) in enumerate(BLOCKS):
-            if language == "python":
-                output = io.StringIO()
-                with contextlib.redirect_stdout(output):
-                    exec(compile(body, "docs/case-studies/economic-news.md", "exec"), names)
-                after = BLOCKS[number + 1] if number + 1 < len(BLOCKS) else ("", "")
-                shown = after[1] if after[0] == "text" else None
-                done.append(names | {"printed": output.getvalue(), "shown": shown})
-    return done
+        return run_blocks(BLOCKS, "docs/case-studies/economic-news.md")
 
 
 def test_the_lines_that_cost_money_stand_alone() -> None:
