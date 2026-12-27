@@ -376,6 +376,8 @@ All notable changes to this project are recorded here. The format follows
   without it and says so in one line. Any other difference is still an error.
 - With Python 3.10 and pydantic 2.6 to 2.10, a mistake in a codebook ended in a `TypeError`. Now it
   gives the list of problems in plain words there too.
+- `import reliacode` no longer prints four warnings with pydantic 2.6 to 2.9. They were about fields
+  such as `model_requested`, and nothing was wrong.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

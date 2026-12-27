@@ -1,4 +1,6 @@
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import reliacode
@@ -11,6 +13,15 @@ def test_the_version_is_the_one_in_pyproject_toml() -> None:
     """After a change of the version, "uv sync" installs the package again with the new one."""
     settings = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert re.findall(r'^version = "(.+)"$', settings, re.MULTILINE) == [reliacode.__version__]
+
+
+def test_the_import_prints_nothing() -> None:
+    """Pydantic before 2.10 warns about each field whose name begins with ``model_``, unless the
+    record allows such names. Whoever uses reliacode could do nothing about it."""
+    done = subprocess.run(
+        [sys.executable, "-c", "import reliacode"], capture_output=True, text=True, timeout=60
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 
 
 def test_every_action_is_pinned_to_a_commit() -> None:

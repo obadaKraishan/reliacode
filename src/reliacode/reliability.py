@@ -40,7 +40,8 @@ _SHOWN = 20
 
 
 class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    # Pydantic before 2.10 warns about a field name that begins with "model_", unless it may.
+    model_config = ConfigDict(extra="forbid", frozen=True, protected_namespaces=())
 
 
 class CodedValue(_Record):
