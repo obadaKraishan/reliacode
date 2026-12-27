@@ -73,6 +73,15 @@ jobs:
       - name: Test (pytest)
         run: uv run --no-sync pytest
 
+      # The tests above run the source as it lies here. A user gets the built package.
+      - name: Follow the quickstart with the built package
+        if: matrix.versions == 'Newest'
+        env:
+          RELIACODE_DIST: dist
+        run: |
+          uv build --wheel
+          uv run --no-sync pytest -rP tests/test_quickstart_installed.py
+
   # Python 3.14, because from 3.15 on Python reads every file as UTF-8 by itself. On Windows that would
   # hide a place where reliacode forgot to ask for it.
   systems:
@@ -99,6 +108,13 @@ jobs:
 
       - name: Test (pytest), and say why a test was skipped
         run: uv run pytest -rs
+
+      - name: Follow the quickstart with the built package
+        env:
+          RELIACODE_DIST: dist
+        run: |
+          uv build --wheel
+          uv run pytest -rP tests/test_quickstart_installed.py
 
   latex:
     name: LaTeX
