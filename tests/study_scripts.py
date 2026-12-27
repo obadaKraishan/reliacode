@@ -8,8 +8,9 @@ stays behind for the next study to find.
 import contextlib
 import importlib
 import io
+import shutil
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from types import ModuleType
 
@@ -29,6 +30,37 @@ def scripts(study: Path) -> dict[str, ModuleType]:
         for name in NAMES:
             sys.modules.pop(name, None)
         sys.modules.update(before)
+
+
+def copy_examples(folder: Path) -> Path:
+    """Copy ``examples/`` into ``folder``, as a reader of a guide has it, without any ``data/``.
+
+    A study's ``data/`` holds the texts that somebody has downloaded. A copy of them would stay in
+    the folder for temporary files, where nobody looks for it.
+    """
+    ignore = shutil.ignore_patterns("data", "__pycache__")
+    return Path(shutil.copytree(STUDIES, folder / "examples", ignore=ignore))
+
+
+def takes_downloaded_texts(
+    source: Path, ignore: Callable[[str, list[str]], Iterable[str]] | None
+) -> bool:
+    """Whether ``shutil.copytree`` would copy the ``data/`` in which a study's ``load.py`` puts the
+    texts. The folder need not be there: on GitHub, nobody has downloaded any text."""
+    source = source.resolve()
+    for script in STUDIES.resolve().glob("*/load.py"):
+        data = script.with_name("data")
+        if source == data or data in source.parents:
+            return True
+        if source in data.parents:
+            names = data.relative_to(source).parts
+            folders = (source.joinpath(*names[:depth]) for depth in range(len(names)))
+            if ignore is None or not any(
+                name in ignore(str(folder), [name])
+                for folder, name in zip(folders, names, strict=True)
+            ):
+                return True
+    return False
 
 
 def run_blocks(blocks: Sequence[tuple[str, str]], page: str) -> list[dict[str, object]]:

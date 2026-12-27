@@ -7,7 +7,6 @@ import io
 import itertools
 import json
 import re
-import shutil
 import textwrap
 from pathlib import Path
 
@@ -17,6 +16,7 @@ import pytest
 import reliacode
 from helpers import completion
 from reliacode import FakeBackend, Ledger, code, load_codebook
+from study_scripts import copy_examples
 
 ROOT = Path(__file__).parent.parent
 # The section on Anthropic's own API has its own test (tests/test_docs_anthropic.py).
@@ -55,7 +55,7 @@ def mock_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[dict]:
         return real_client(transport=httpx.MockTransport(answer), **settings)
 
     monkeypatch.setattr(httpx, "Client", client)
-    shutil.copytree(ROOT / "examples", tmp_path / "examples")
+    copy_examples(tmp_path)
     monkeypatch.chdir(tmp_path)  # an example writes run-state.jsonl here
     return bodies
 

@@ -4,7 +4,6 @@ figures.py makes, and every figure in its text is one of the committed figures."
 import csv
 import json
 import re
-import shutil
 from collections import Counter
 
 import httpx
@@ -14,7 +13,7 @@ import yaml
 import reliacode
 from economic_news_case import CASE, RECORD, ask_models, figures, load
 from helpers import FakeBatchAPI, completion
-from study_scripts import run_blocks
+from study_scripts import copy_examples, run_blocks
 
 ROOT = CASE.parent.parent
 DOC = (ROOT / "docs" / "case-studies" / "economic-news.md").read_text(encoding="utf-8")
@@ -61,8 +60,7 @@ class Servers:
 def steps(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, object]]:
     """Every Python block of the page, run in order in a folder like the repository."""
     folder = tmp_path_factory.mktemp("case-study")
-    study = folder / "examples" / "economic-news"
-    shutil.copytree(CASE, study, ignore=shutil.ignore_patterns("data", "__pycache__"))
+    study = copy_examples(folder) / "economic-news"
     # The headlines of the first figures are enough: the page reads the saved run after this.
     sample = json.loads(load.SAMPLES.read_text(encoding="utf-8"))["sample_of_300"]
     units = [*figures.human_codes()["agreed"]["authors"], *sample]

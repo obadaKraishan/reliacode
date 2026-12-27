@@ -1,9 +1,12 @@
 import os
+import shutil
 import socket
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 
+import study_scripts
 from helpers import MINIMAL, NetworkBlockedError, few_gold_in_notes
 from reliacode import _disk, prevalence
 
@@ -27,6 +30,31 @@ def _no_waiting_for_the_drive(monkeypatch: pytest.MonkeyPatch) -> None:
     the drive, and when, is in test_loss_of_power.py, which also tries the real calls."""
     monkeypatch.setattr(_disk, "fcntl", None)
     monkeypatch.setattr(os, "fsync", lambda handle: None)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_copy_of_downloaded_texts() -> Iterator[None]:
+    """A test that copies the ``data/`` of a case study leaves the downloaded texts in the folder
+    for temporary files. It fails here instead, also where nobody has downloaded any."""
+    copytree = shutil.copytree
+
+    def checked(
+        src: str | os.PathLike[str],
+        dst: str | os.PathLike[str],
+        symlinks: bool = False,
+        ignore: Callable[[str, list[str]], set[str]] | None = None,
+        *args: object,
+        **settings: object,
+    ) -> str | os.PathLike[str]:
+        assert not study_scripts.takes_downloaded_texts(Path(src), ignore), (
+            f"A copy of {os.fspath(src)} would take downloaded texts along. Copy the examples "
+            "with copy_examples() of tests/study_scripts.py, which leaves every data/ out."
+        )
+        return copytree(src, dst, symlinks, ignore, *args, **settings)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(shutil, "copytree", checked)
+        yield
 
 
 @pytest.fixture(scope="session", autouse=True)

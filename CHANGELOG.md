@@ -369,6 +369,8 @@ All notable changes to this project are recorded here. The format follows
   computer got even the requests to `localhost`, with the texts in them. Both backends now go
   straight there, and `NO_PROXY` is not needed for it. Requests to any other address go through the
   proxy as before.
+- The tests no longer copy the texts that you have downloaded for a case study. Before, each run
+  left copies of them in your computer's folder for temporary files.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

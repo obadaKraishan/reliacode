@@ -24,7 +24,7 @@ from personal_attacks_case import (
     figures,
     load,
 )
-from study_scripts import run_blocks
+from study_scripts import copy_examples, run_blocks
 
 PAGE = "docs/case-studies/personal-attacks.md"
 DOC = (CASE.parent.parent / PAGE).read_text(encoding="utf-8")
@@ -55,7 +55,7 @@ def page() -> Ollama:
 def steps(tmp_path_factory: pytest.TempPathFactory, page: Ollama) -> list[dict[str, object]]:
     """Every Python block of the page, run in order in a folder like the repository."""
     folder, client = tmp_path_factory.mktemp("case-study"), httpx.Client
-    (folder / "examples").symlink_to(CASE.parent, target_is_directory=True)
+    copy_examples(folder)
     with pytest.MonkeyPatch.context() as patch:
         patch.chdir(folder)
         patch.setattr(sys, "path", [*sys.path])
