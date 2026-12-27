@@ -15,6 +15,13 @@ def _blocked(*args: object, **kwargs: object) -> None:
     raise NetworkBlockedError("Tests must not use the network. Answer with a mock transport.")
 
 
+def pytest_terminal_summary(terminalreporter: "pytest.TerminalReporter") -> None:
+    """One line at the end when the texts of the case studies come from another version."""
+    line = study_scripts.other_versions()
+    if line is not None:
+        terminalreporter.write_line(line)
+
+
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test runs with sockets blocked, so no test can reach a real server. Only the tests in

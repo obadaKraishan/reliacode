@@ -24,7 +24,7 @@ from personal_attacks_case import (
     figures,
     load,
 )
-from study_scripts import copy_examples, run_blocks
+from study_scripts import copy_examples, note_version, run_blocks
 
 PAGE = "docs/case-studies/personal-attacks.md"
 DOC = (CASE.parent.parent / PAGE).read_text(encoding="utf-8")
@@ -101,10 +101,8 @@ def test_the_methods_text_is_the_one_that_the_page_quotes(steps: list[dict[str, 
         flat(each) for each in saved.strip().split("\n\n")
     ]
     written = steps[-1]["methods"].text_markdown
-    version = json.loads((figures.RESULTS / "figures.json").read_text(encoding="utf-8"))
-    assert figures.without_version(written, reliacode.__version__).strip() == (
-        figures.without_version(saved, version["reliacode_version"]).strip()
-    )
+    note_version(figures)
+    assert figures.without_version(written).strip() == figures.without_version(saved).strip()
 
 
 def test_the_tables_are_the_ones_that_figures_py_makes() -> None:

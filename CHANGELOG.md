@@ -371,6 +371,9 @@ All notable changes to this project are recorded here. The format follows
   proxy as before.
 - The tests no longer copy the texts that you have downloaded for a case study. Before, each run
   left copies of them in your computer's folder for temporary files.
+- `figures.py` of both case studies also works with a later version of reliacode than the one that
+  wrote the texts in `results/`. A methods text names the version, so the script compares the texts
+  without it and says so in one line. Any other difference is still an error.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

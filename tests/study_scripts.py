@@ -8,14 +8,19 @@ stays behind for the next study to find.
 import contextlib
 import importlib
 import io
+import json
 import shutil
 import sys
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from types import ModuleType
 
+import reliacode
+
 STUDIES = Path(__file__).parent.parent / "examples"
 NAMES = ("load", "ask_models", "figures")
+#: The versions of reliacode that wrote the texts in results/ which the tests have compared.
+WRITTEN_WITH: set[str] = set()
 
 
 def scripts(study: Path) -> dict[str, ModuleType]:
@@ -30,6 +35,23 @@ def scripts(study: Path) -> dict[str, ModuleType]:
         for name in NAMES:
             sys.modules.pop(name, None)
         sys.modules.update(before)
+
+
+def note_version(figures: ModuleType) -> None:
+    """Keep the version that wrote a study's texts, for the line at the end of a test run."""
+    record = json.loads((figures.RESULTS / "figures.json").read_text(encoding="utf-8"))
+    WRITTEN_WITH.add(record["reliacode_version"])
+
+
+def other_versions() -> str | None:
+    """What a test run says at its end when another version wrote the texts that were compared."""
+    others = sorted(WRITTEN_WITH - {reliacode.__version__})
+    if not others:
+        return None
+    return (
+        f"reliacode {' and '.join(others)} wrote the texts in the studies' results/, and this is "
+        f"{reliacode.__version__}. The tests compared them without the version."
+    )
 
 
 def copy_examples(folder: Path) -> Path:
