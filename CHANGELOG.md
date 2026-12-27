@@ -395,6 +395,8 @@ All notable changes to this project are recorded here. The format follows
   the one before it could come back, and then a batch would have been sent and paid for twice.
 - The README's links are full addresses, so they also work on PyPI, which shows the README on a page
   of its own. A link to a guide leads to the site.
+- A release on GitHub puts the package on PyPI. The workflow keeps no token. It installs and imports
+  both packages first, refuses one with a `data/` folder, and waits for the maintainer's approval.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,
