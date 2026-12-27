@@ -41,12 +41,13 @@ uv run --python 3.13 --group docs sphinx-build -n -W --keep-going -b html docs d
    in small commits.
 3. Open one pull request per issue, and write `Closes #N` in its description.
 4. Merge when every check is green: every Python version, the oldest and the newest versions of the
-   packages that reliacode needs, LaTeX and the documentation site. Pull requests are merged with a
-   merge commit, never squashed, so the history keeps every commit.
+   packages that reliacode needs, Windows, macOS, LaTeX and the documentation site. Pull requests are
+   merged with a merge commit, never squashed, so the history keeps every commit.
 
 ## Pull requests
 - Keep each pull request to one change, with tests for new behavior and for every bug fix.
-- Run the tests and ruff before you push. CI runs both on every Python from 3.10 to 3.15.
+- Run the tests and ruff before you push. CI runs both on every Python from 3.10 to 3.15,
+  and the tests on Windows and macOS too.
 - Add a line to the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md).
 - Write error messages and documentation for researchers: plain words, with an example where it
   helps.
