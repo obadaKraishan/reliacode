@@ -97,8 +97,8 @@ jobs:
       - name: Install the project
         run: uv sync --locked
 
-      - name: Test (pytest)
-        run: uv run pytest
+      - name: Test (pytest), and say why a test was skipped
+        run: uv run pytest -rs
 
   latex:
     name: LaTeX
