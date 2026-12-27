@@ -63,7 +63,7 @@ tokens and the cost of every call, and a budget stops a run before it passes a l
 
 | Setting | Default | What it does |
 |---|---|---|
-| `base_url` | (required) | The server's address up to the version, such as `http://localhost:11434/v1` |
+| `base_url` | (required) | The server's address up to the version, such as `http://localhost:11434/v1`. Requests to your own computer never go through a proxy |
 | `model` | (required) | The model's name as the server knows it |
 | `api_key_env` | `None` | The name of the environment variable that holds the key; `None` for a local server |
 | `timeout` | `60` | Seconds to wait for each answer |
