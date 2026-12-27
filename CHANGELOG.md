@@ -386,6 +386,9 @@ All notable changes to this project are recorded here. The format follows
   - A state file keeps the answers from before, as after any stop.
   - `code_in_batches()` no longer asks you to look for such a batch in the Claude Console, because
     Anthropic never got it.
+- The quickstart works on Windows as Windows is delivered. PowerShell can refuse the line that turns
+  on the environment, so the page now starts in the Command Prompt. The checks on GitHub follow the
+  page on Windows, macOS and Linux, with the built package.
 - When the variable for an API key is not set, the error names the line that sets it on your system.
   On Windows it said `export`, which Windows does not know.
 - On Windows, too, the last state file of `code_in_batches()` is there after a loss of power. Before,

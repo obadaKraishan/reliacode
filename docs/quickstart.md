@@ -22,8 +22,11 @@ source .venv/bin/activate
 pip install "git+https://github.com/obadaKraishan/reliacode"
 ```
 
-On Windows, write `python` instead of `python3`, and `.venv\Scripts\activate` instead of the line
-that starts with `source`. If your computer has no git, install the zip file instead:
+On Windows, type `cmd` first and press Enter, because PowerShell can refuse the line that turns on
+the environment. Then write `python` instead of `python3`, and `.venv\Scripts\activate` instead of
+the line that starts with `source`.
+
+If your computer has no git, install the zip file instead:
 `pip install https://github.com/obadaKraishan/reliacode/archive/refs/heads/main.zip`.
 
 Start Ollama (open its app, or run `ollama serve` in a second terminal) and download a model of
