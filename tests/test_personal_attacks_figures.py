@@ -291,7 +291,7 @@ def test_the_script_writes_every_figure_and_finds_them_again(
 ) -> None:
     monkeypatch.setattr("sys.argv", ["figures.py", "--write"])
     figures.main()
-    made = {str(path.relative_to(small_study)) for path in small_study.rglob("*.*")}
+    made = {path.relative_to(small_study).as_posix() for path in small_study.rglob("*.*")}
     assert {"figures.json", "tables.md", "model_codes.csv"} <= made
     assert {"granite4-3b/methods.md", "gpt-oss-20b/supplement.md"} <= made
     monkeypatch.setattr("sys.argv", ["figures.py"])
