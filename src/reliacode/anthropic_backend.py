@@ -43,6 +43,7 @@ from reliacode.backends import (
     _check_whole,
     _count,
     _http_client,
+    _no_key,
     _proxy_refused,
     _refuse_credential_fields,
     _retry_after,
@@ -441,15 +442,7 @@ class AnthropicBackend:
         name = self.api_key_env
         value = os.environ.get(name)
         if value is None or not value.strip():
-            state = "is not set" if value is None else "is set but empty"
-            raise BackendError(
-                f"The environment variable {name} {state}, so there is no API key to send to "
-                f"{self.endpoint}. Set it before you start Python, for example with "
-                f"export {name}=... in a terminal, or load it from a .env file that you never "
-                "share. Do not write the key into your code.",
-                reason="missing_key",
-                endpoint=self.endpoint,
-            )
+            raise _no_key(name, value, self.endpoint)
         key = value.strip()
         if not _KEY_CHARACTERS.fullmatch(key):
             raise BackendError(

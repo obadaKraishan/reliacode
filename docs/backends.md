@@ -44,6 +44,9 @@ give the backend the variable's *name*. Set the variable in a terminal before yo
 export OPENROUTER_API_KEY=...   # the key from your OpenRouter account
 ```
 
+On Windows, write `set OPENROUTER_API_KEY=...` in the Command Prompt, or
+`$env:OPENROUTER_API_KEY="..."` in PowerShell.
+
 ```python
 backend = reliacode.OpenAICompatibleBackend(
     "https://openrouter.ai/api/v1",

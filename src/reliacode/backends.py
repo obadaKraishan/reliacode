@@ -10,6 +10,7 @@ import logging
 import math
 import os
 import re
+import sys
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import datetime, timezone
@@ -815,15 +816,7 @@ class OpenAICompatibleBackend:
             return None
         value = os.environ.get(name)
         if value is None or not value.strip():
-            state = "is not set" if value is None else "is set but empty"
-            raise BackendError(
-                f"The environment variable {name} {state}, so there is no API key to send to "
-                f"{self.endpoint}. Set it before you start Python, for example with "
-                f"export {name}=... in a terminal, or load it from a .env file that you never "
-                "share. Do not write the key into your code.",
-                reason="missing_key",
-                endpoint=self.endpoint,
-            )
+            raise _no_key(name, value, self.endpoint)
         key = value.strip()
         if not _KEY_CHARACTERS.fullmatch(key):
             raise BackendError(
@@ -1017,6 +1010,21 @@ def _check_key_name(name: object) -> str | None:
             "key in that variable, then pass the variable's name."
         )
     return name
+
+
+def _no_key(name: str, value: str | None, endpoint: str) -> BackendError:
+    """The error for a key variable without a key, with the line that sets it on this system."""
+    state = "is not set" if value is None else "is set but empty"
+    line = f"export {name}=... in a terminal"
+    if sys.platform == "win32":  # it has two terminals, and neither knows "export"
+        line = f'set {name}=... in the Command Prompt or $env:{name}="..." in PowerShell'
+    return BackendError(
+        f"The environment variable {name} {state}, so there is no API key to send to {endpoint}. "
+        f"Set it before you start Python, for example with {line}, or load it from a .env file "
+        "that you never share. Do not write the key into your code.",
+        reason="missing_key",
+        endpoint=endpoint,
+    )
 
 
 def _worth_retrying(status: int) -> bool:

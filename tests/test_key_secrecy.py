@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import secrets
+import sys
 import traceback
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import httpx
 import pytest
 
 from helpers import MINIMAL, NOON, FakeServer, completion
-from reliacode import code, parse_codebook
+from reliacode import AnthropicBackend, code, parse_codebook
 from reliacode.backends import BackendError, OpenAICompatibleBackend
 from reliacode.ledger import LedgerError
 
@@ -158,7 +159,32 @@ def test_an_unset_variable_is_named_but_no_value_is_shown(monkeypatch: pytest.Mo
     error = caught.value
     assert error.reason == "missing_key"
     assert f"The environment variable {KEY_ENV} is not set" in str(error)
-    assert "export RELIACODE_TEST_API_KEY=..." in str(error)
+
+
+@pytest.mark.parametrize(
+    ("system", "commands", "shown"),
+    [
+        ("darwin", ["export {}=..."], "with {} in a terminal, or load it"),
+        ("linux", ["export {}=..."], "with {} in a terminal, or load it"),
+        (
+            "win32",
+            ["set {}=...", '$env:{}="..."'],
+            "with {} in the Command Prompt or {} in PowerShell, or load it",
+        ),
+    ],
+)
+def test_the_error_and_the_guide_name_the_line_that_sets_the_key_on_this_system(
+    system: str, commands: list[str], shown: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(KEY_ENV, raising=False)
+    backends = [hosted(FakeServer()), AnthropicBackend("claude-test-model", api_key_env=KEY_ENV)]
+    monkeypatch.setattr(sys, "platform", system)
+    for backend in backends:
+        with pytest.raises(BackendError) as caught:
+            backend.complete(MESSAGES)
+        assert shown.format(*(command.format(KEY_ENV) for command in commands)) in str(caught.value)
+    guide = (ROOT / "docs" / "backends.md").read_text(encoding="utf-8")
+    assert all(command.format("OPENROUTER_API_KEY") in guide for command in commands)
 
 
 def test_an_empty_variable_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
