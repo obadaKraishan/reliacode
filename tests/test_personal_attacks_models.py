@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import textwrap
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -169,6 +170,24 @@ def test_the_trial_gives_the_time_and_shows_that_the_effort_matters(
     assert ["reasoning_effort" in body for body in server.bodies] == [False] * 2 + [True] * 2 + [
         False
     ] * 2
+
+
+def test_the_estimate_leaves_out_the_loading_of_the_model(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Ollama loads the model at the first call, which can take minutes. The run does it once."""
+
+    def answer(comment: str) -> str:
+        if comment == TRIAL["test 1"]:
+            time.sleep(0.2)
+        return NEITHER
+
+    ask_models.try_out(GRANITE, transport=Ollama(answer).transport)
+    assert capsys.readouterr().out.splitlines()[1].startswith("0.0")
+    # A second test counts its own calls only, although the ledger has those of both.
+    for _ in range(2):
+        ask_models.try_out(GPT_OSS, transport=Ollama().transport)
+        assert "low effort: 40. With the model's own default: 220." in capsys.readouterr().out
 
 
 def test_the_longest_comments_are_sent_once_and_their_answers_dropped(

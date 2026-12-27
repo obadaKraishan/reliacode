@@ -275,17 +275,20 @@ def note(model: str, what: str, /, **facts: object) -> None:
 def try_out(model: str, server: str = SERVER, transport: Transport = None) -> None:
     model_id(model, server, transport)
     trial = texts_for_a_test()
+    earlier = len(calls_in(model, "test-ledger.jsonl"))
     print(progress_of(ask(model, trial, "test-ledger.jsonl", server, transport)))
-    calls = calls_in(model, "test-ledger.jsonl")
-    each = seconds(calls) / len(trial)
+    calls = calls_in(model, "test-ledger.jsonl")[earlier:]
+    # The first call also waits until the model is in memory. In the run, only one call does that.
+    each = seconds(calls[1:]) / (len(trial) - 1)
     number = len(texts())
     print(
         f"{each:.2f} seconds for each comment, so about {each * number / 60:.0f} minutes for the "
         f"{number:,} comments of the run."
     )
     if "extra_body" in SETTINGS[model]:
+        earlier = len(calls_in(model, "test-default-ledger.jsonl"))
         ask(model, trial, "test-default-ledger.jsonl", server, transport, default_effort=True)
-        usual = calls_in(model, "test-default-ledger.jsonl")
+        usual = calls_in(model, "test-default-ledger.jsonl")[earlier:]
         print(
             f"Output tokens with low effort: {output_tokens(calls):,}. With the model's own "
             f"default: {output_tokens(usual):,}."
