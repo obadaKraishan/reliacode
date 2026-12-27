@@ -6,12 +6,12 @@ import json
 import math
 import random
 import re
-from collections.abc import Iterator
 
 import pytest
 
 from economic_news_case import RECORD, ask_models, figures
 from reliacode.coding import build_prompt
+from study_scripts import strings
 
 
 @pytest.fixture(scope="module")
@@ -106,18 +106,6 @@ def test_each_model_coded_every_headline_once(sets) -> None:
         assert {result.prompt_hash for result in run.results} == {
             build_prompt(figures.BOOK, "tone").hash
         }
-
-
-def strings(value: object, name: str = "") -> Iterator[tuple[str, str]]:
-    """Every string in a record, with the name of its field."""
-    if isinstance(value, dict):
-        for key, each in value.items():
-            yield from strings(each, key)
-    elif isinstance(value, list):
-        for each in value:
-            yield from strings(each, name)
-    elif isinstance(value, str):
-        yield name, value
 
 
 @pytest.mark.parametrize("model", figures.MODELS)

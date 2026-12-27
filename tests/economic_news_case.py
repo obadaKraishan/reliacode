@@ -1,24 +1,12 @@
-"""The scripts of examples/economic-news, imported as they import each other when they are run."""
+"""The scripts of examples/economic-news and the study's committed figures."""
 
-import importlib
 import json
-import sys
-from pathlib import Path
 
-CASE = Path(__file__).parent.parent / "examples" / "economic-news"
+from study_scripts import STUDIES, scripts
 
-
-def script(name: str):
-    sys.path.insert(0, str(CASE))
-    try:
-        return importlib.import_module(name)
-    finally:
-        sys.path.remove(str(CASE))
-
-
-load = script("load")
-ask_models = script("ask_models")
-figures = script("figures")
+CASE = STUDIES / "economic-news"
+SCRIPTS = scripts(CASE)
+load, ask_models, figures = SCRIPTS["load"], SCRIPTS["ask_models"], SCRIPTS["figures"]
 
 #: The committed figures.
 RECORD = json.loads((ask_models.RESULTS / "figures.json").read_text(encoding="utf-8"))["figures"]

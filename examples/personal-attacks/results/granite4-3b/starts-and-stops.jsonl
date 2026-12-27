@@ -1,0 +1,2 @@
+{"at": "2026-12-27T00:28:53+00:00", "what": "start", "finished": 0, "model": "granite4:3b", "id": "89962fcc7523", "ollama": "0.40.25"}
+{"at": "2026-12-27T00:43:42+00:00", "what": "end", "finished": 5999, "seconds": 841, "memory_gb": 3.6, "context": 16384}

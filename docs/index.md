@@ -25,7 +25,9 @@ four steps:
 
 The [Quickstart](quickstart.md) shows how the steps fit together, with a dozen invented comments.
 The first case study, on the [tone of economic news](case-studies/economic-news.md), takes 6,322
-real headlines through them, with a small model on one computer and a hosted one.
+real headlines through them, with a small model on one computer and a hosted one. The second one, on
+[personal attacks and aggression](case-studies/personal-attacks.md), is for texts that must not go
+to a company: two models code 6,000 real comments, and no comment leaves the computer.
 
 **Status: early development.** reliacode is not on PyPI yet, and its functions can still change
 before version 0.1.0. These pages describe the development version. The code is on
@@ -56,6 +58,7 @@ Privacy <privacy>
 :caption: Case studies
 
 Tone of economic news <case-studies/economic-news>
+Personal attacks and aggression <case-studies/personal-attacks>
 ```
 
 ```{toctree}

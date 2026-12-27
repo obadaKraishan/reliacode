@@ -302,6 +302,24 @@ All notable changes to this project are recorded here. The format follows
     where their answers are, and that the same call goes on.
   - `code()` and `code_in_batches()` refuse each other's state files, which hold different things.
   - The guide on backends has a section on long runs, with what to know before one starts.
+- The second case study, on personal attacks and aggression in Wikipedia's discussions. Nothing in
+  the package changes with it:
+  - A page on the site,
+    <https://obadakraishan.github.io/reliacode/case-studies/personal-attacks.html>, for texts that
+    must not go to a company. Two models on one computer code 6,000 comments that people coded before
+    (Wulczyn, Thain and Dixon, 2017; CC0), and no comment leaves the computer. The page shows how to
+    start a server for the study, how a long run goes on after a stop, the agreement with people and
+    between the models, what the order of the levels adds, the share of attacks with and without
+    PPI++, the time and the memory, and the methods text.
+  - `examples/personal-attacks/` with everything behind the page. No file holds a comment or an id
+    that leads to one: the codes of the people are counts, and the comments have numbers of our own.
+  - One command makes every figure again, without a model, a comment or the internet:
+    `uv run python examples/personal-attacks/figures.py`. Among them is the paper's own alpha for the
+    attacks.
+- The privacy guide says when texts must stay on your own computer, for example interviews and other
+  data that people gave in confidence. It also says what that takes: a model that you have downloaded,
+  an address of your own computer, a look at your proxy and at what a server leaves on the disk, and
+  a try without a network.
 
 ### Changed
 - **The ledger line format is now version 3** (`LEDGER_VERSION`): lines gain the cache counts,

@@ -1,7 +1,7 @@
 # reliacode
 
 **Validated LLM content analysis for communication research.**\
-[Documentation](https://obadakraishan.github.io/reliacode/) · [Quickstart](https://obadakraishan.github.io/reliacode/quickstart.html) · [Case study](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html)
+[Documentation](https://obadakraishan.github.io/reliacode/) · [Quickstart](https://obadakraishan.github.io/reliacode/quickstart.html) · Case studies: [economic news](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html), [personal attacks](https://obadakraishan.github.io/reliacode/case-studies/personal-attacks.html)
 
 reliacode helps researchers use large language models as coders in quantitative content
 analysis without giving up the standards we hold human coders to. You write the codebook once, in
@@ -15,9 +15,11 @@ and repeated.
 
 > **Status: early development.** The codebook format, the `code()` runner, the ledger, the
 > reliability module, prevalence with prediction-powered inference and the methods text exist so
-> far. A [case study](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html)
-> takes 6,322 real headlines through all of them, and a second one is planned. Nothing is on PyPI
-> yet, and the API will change before v0.1.0.
+> far. Two case studies take real data through all of them:
+> [6,322 headlines](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html) with
+> a local and a hosted model, and
+> [6,000 comments](https://obadakraishan.github.io/reliacode/case-studies/personal-attacks.html)
+> with local models only. Nothing is on PyPI yet, and the API will change before v0.1.0.
 
 ## Codebooks
 A codebook is a YAML file. Here is a shortened version of
@@ -189,7 +191,7 @@ them. See [docs/methods.md](docs/methods.md).
 | PPI | Prediction-powered inference for prevalence estimates | done ([#4](https://github.com/obadaKraishan/reliacode/issues/4)) |
 | Methods exporter | A methods text and its supplement in Markdown and LaTeX, written from the records | done ([#5](https://github.com/obadaKraishan/reliacode/issues/5)) |
 
-The [documentation site](https://obadakraishan.github.io/reliacode/) is done ([#6](https://github.com/obadaKraishan/reliacode/issues/6)), and so is the first case study on public human-coded data, the [tone of economic news](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html) ([#7](https://github.com/obadaKraishan/reliacode/issues/7)). A second one ([#8](https://github.com/obadaKraishan/reliacode/issues/8)) is planned for v0.1 as well. The [v0.1.0 milestone](https://github.com/obadaKraishan/reliacode/milestone/1) tracks the schedule.
+The [documentation site](https://obadakraishan.github.io/reliacode/) is done ([#6](https://github.com/obadaKraishan/reliacode/issues/6)), and so are two case studies on public human-coded data: the [tone of economic news](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html) ([#7](https://github.com/obadaKraishan/reliacode/issues/7)), and [personal attacks and aggression](https://obadakraishan.github.io/reliacode/case-studies/personal-attacks.html) with local models only ([#8](https://github.com/obadaKraishan/reliacode/issues/8)). The [v0.1.0 milestone](https://github.com/obadaKraishan/reliacode/milestone/1) tracks the schedule.
 
 ## Development
 ```bash

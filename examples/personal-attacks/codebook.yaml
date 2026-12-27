@@ -1,0 +1,87 @@
+# Codebook of the case study on personal attacks and aggression in Wikipedia discussions.
+#
+# Written in our own words after the two questions that Wulczyn, Thain and Dixon put to their crowd
+# coders: "Does the comment contain a personal attack or harassment?" and "How friendly or
+# aggressive is this comment?". Both questionnaires are linked from
+# https://meta.wikimedia.org/wiki/Research:Detox/Data_Release. This is not their instrument.
+#
+# The models should get what the coders got. The questionnaires have the questions and the answers
+# to choose from, and no definitions. Lines that begin with "# Ours" mark what goes beyond them.
+# The examples are ours too: they are invented and mild, and none is from the data. No model sees
+# the lines that begin with "#".
+#
+# Provenance: llm_drafted_human_edited (drafted with Claude Code, Claude Opus 5.6; edited by the
+# author on 2026-12-25).
+
+name: wikipedia-attacks
+version: "1.0"
+title: Personal attacks and aggression in Wikipedia discussions
+description: >
+  Whether a comment contains a personal attack or harassment, and how aggressive it is.
+language: en
+unit_of_analysis: >
+  One comment on a talk page of the English Wikipedia, where editors discuss an article or write to
+  each other. Wiki markup was taken out of the text, and a quotation mark stands as a backtick.
+# Ours: the questionnaires say nothing about the discussion around a comment.
+instructions: >
+  Code the comment as it stands. The discussion around it is not shown, so do not guess what came
+  before.
+references:
+  - >-
+    Wulczyn, E., Thain, N., & Dixon, L. (2017). Ex machina: Personal attacks seen at scale. In
+    Proceedings of the 26th International Conference on World Wide Web (pp. 1391-1399).
+    https://doi.org/10.1145/3038912.3052591
+  - >-
+    Wulczyn, E., Thain, N., & Dixon, L. (2017). Wikipedia Talk Labels: Personal Attacks (Version 6)
+    [Data set]. figshare. https://doi.org/10.6084/m9.figshare.4054689
+  - >-
+    Wulczyn, E., Thain, N., & Dixon, L. (2017). Wikipedia Talk Labels: Aggression (Version 5)
+    [Data set]. figshare. https://doi.org/10.6084/m9.figshare.4267550
+variables:
+  - name: attack
+    label: Personal attack
+    definition: >
+      Whether the comment contains a personal attack or harassment of any kind: against the person
+      it is written to, against somebody else, quoted or reported from elsewhere, or in another way.
+    type: nominal
+    decision_rules:
+      - A quoted or reported attack counts, whoever made it.
+    categories:
+      - code: attack
+        definition: >
+          The comment contains a personal attack or harassment. One is enough, in any part of it.
+        examples:
+          - text: You clearly cannot read. Find another hobby.
+            note: Against the person the comment is written to.
+          - text: That editor is a clown, and everybody on this page knows it.
+            note: Against somebody else.
+          - text: He wrote `what a fool you are` on my page. Can somebody help?
+            note: A reported attack counts.
+      - code: no_attack
+        definition: >
+          The comment contains no personal attack and no harassment.
+        examples:
+          - text: Thanks, that was quick. I added the page number.
+  - name: aggression
+    label: Aggression
+    definition: >
+      How friendly or aggressive the comment is. Passive aggression counts.
+    type: ordinal
+    # The coders chose one of seven points: three plus signs (very friendly) down to one, neutral,
+    # and one minus sign down to three (very aggressive). Here the friendly side is joined with
+    # neutral, and the levels 1 to 3 are the minus signs.
+    # Ours: the words "slightly", "clearly" and "the strongest step". The levels have no examples,
+    # because the coders got none with this question.
+    categories:
+      - code: none
+        level: 0
+        definition: The comment is neutral or friendly.
+      - code: slight
+        level: 1
+        definition: The comment is slightly aggressive.
+      - code: clear
+        level: 2
+        definition: The comment is clearly aggressive.
+      - code: very
+        level: 3
+        definition: The comment is very aggressive, the strongest step.
