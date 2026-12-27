@@ -3,7 +3,7 @@
 import pytest
 
 from helpers import MINIMAL, yaml_text
-from reliacode import CodebookError, Problem, load_codebook, parse_codebook
+from reliacode import Category, CodebookError, Problem, errors, load_codebook, parse_codebook
 
 
 def problems_of(text: str) -> tuple[Problem, ...]:
@@ -417,3 +417,12 @@ def test_several_rule_problems_in_one_variable_are_listed_separately() -> None:
     assert all(p.location == 'variable "tone"' for p in problems)
     assert "used by more than one category" in problems[0].message
     assert 'Missing for: "low"' in problems[1].message
+
+
+def test_a_list_of_texts_is_not_taken_for_a_model() -> None:
+    """On Python 3.10, ``list[str]`` counts as a class, but ``issubclass()`` refuses it. With
+    pydantic before 2.11, a mistake in a codebook ended in a ``TypeError`` there."""
+    for annotation in (list[str], tuple[str, ...], dict[str, int], str | None):
+        assert errors._nested_model(annotation) is None
+    for annotation in (Category, tuple[Category, ...], Category | None):
+        assert errors._nested_model(annotation) is Category

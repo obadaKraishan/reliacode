@@ -374,6 +374,8 @@ All notable changes to this project are recorded here. The format follows
 - `figures.py` of both case studies also works with a later version of reliacode than the one that
   wrote the texts in `results/`. A methods text names the version, so the script compares the texts
   without it and says so in one line. Any other difference is still an error.
+- With Python 3.10 and pydantic 2.6 to 2.10, a mistake in a codebook ended in a `TypeError`. Now it
+  gives the list of problems in plain words there too.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

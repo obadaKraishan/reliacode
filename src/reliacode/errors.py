@@ -8,7 +8,7 @@ category involved, gives the line in the YAML file, and says how to fix it.
 import difflib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, get_args
+from typing import Any, get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
 
@@ -136,7 +136,9 @@ def describe(value: Any) -> str:
 
 
 def _nested_model(annotation: Any) -> type[BaseModel] | None:
-    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+    # On Python 3.10, list[str] counts as a class too, but issubclass() refuses it.
+    plain = get_origin(annotation) is None
+    if plain and isinstance(annotation, type) and issubclass(annotation, BaseModel):
         return annotation
     for arg in get_args(annotation):
         found = _nested_model(arg)
