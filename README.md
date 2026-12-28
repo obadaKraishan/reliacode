@@ -13,13 +13,15 @@ also keeps a ledger of tokens and cost, and writes a methods text and a suppleme
 model, the prompt, the codebook's content hash and the reliability, so the analysis can be audited
 and repeated.
 
-> **Status: early development.** The codebook format, the `code()` runner, the ledger, the
-> reliability module, prevalence with prediction-powered inference and the methods text exist so
-> far. Two case studies take real data through all of them:
+> **Status: version 0.1.0, the first release.** Install it with `pip install reliacode`. It needs
+> Python 3.10 or newer, and the
+> [Quickstart](https://obadakraishan.github.io/reliacode/quickstart.html) shows the first steps.
+> Two case studies take real data through every part:
 > [6,322 headlines](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html) with
 > a local and a hosted model, and
 > [6,000 comments](https://obadakraishan.github.io/reliacode/case-studies/personal-attacks.html)
-> with local models only. Nothing is on PyPI yet, and the API will change before v0.1.0.
+> with local models only. Functions can still change before version 1.0, and the
+> [changelog](https://github.com/obadaKraishan/reliacode/blob/main/CHANGELOG.md) says how.
 
 ## Codebooks
 A codebook is a YAML file. Here is a shortened version of
@@ -179,19 +181,17 @@ is said. The ids of the units, the coded texts and the model's answers stay out 
 names of the coders and the words of the codebook are printed, so read both before you publish
 them. See [Methods text](https://obadakraishan.github.io/reliacode/methods.html).
 
-## Planned modules (v0.1)
-| Module | What it does | Status |
-|---|---|---|
-| Codebook | YAML codebooks validated with pydantic, with plain-language error messages and a stable content hash | done |
-| Backend adapter | One `code()` runner for any OpenAI-compatible endpoint | done ([#1](https://github.com/obadaKraishan/reliacode/issues/1)) |
-| Cost ledger | Tokens, cost and timing for every call | done ([#2](https://github.com/obadaKraishan/reliacode/issues/2)) |
-| Reliability | Krippendorff's alpha and Cohen's kappa with bootstrap CIs | done ([#3](https://github.com/obadaKraishan/reliacode/issues/3)) |
-| One call per unit | All of a text's variables in one call, with rules across variables checked in the answer | done ([#22](https://github.com/obadaKraishan/reliacode/issues/22)) |
-| Anthropic's own API | Prompt caching and Message Batches, with cache and batch prices in the ledger and a resume that never pays twice | done ([#24](https://github.com/obadaKraishan/reliacode/issues/24)) |
-| PPI | Prediction-powered inference for prevalence estimates | done ([#4](https://github.com/obadaKraishan/reliacode/issues/4)) |
-| Methods exporter | A methods text and its supplement in Markdown and LaTeX, written from the records | done ([#5](https://github.com/obadaKraishan/reliacode/issues/5)) |
-
-The [documentation site](https://obadakraishan.github.io/reliacode/) is done ([#6](https://github.com/obadaKraishan/reliacode/issues/6)), and so are two case studies on public human-coded data: the [tone of economic news](https://obadakraishan.github.io/reliacode/case-studies/economic-news.html) ([#7](https://github.com/obadaKraishan/reliacode/issues/7)), and [personal attacks and aggression](https://obadakraishan.github.io/reliacode/case-studies/personal-attacks.html) with local models only ([#8](https://github.com/obadaKraishan/reliacode/issues/8)). The [v0.1.0 milestone](https://github.com/obadaKraishan/reliacode/milestone/1) tracks the schedule.
+## What is in version 0.1
+| Part | What it does |
+|---|---|
+| Codebook | YAML codebooks validated with pydantic, with plain-language error messages and a stable content hash |
+| Backend adapter | One `code()` runner for any OpenAI-compatible endpoint |
+| Cost ledger | Tokens, cost and timing for every call |
+| Reliability | Krippendorff's alpha and Cohen's kappa with bootstrap CIs |
+| One call per unit | All of a text's variables in one call, with rules across variables checked in the answer |
+| Anthropic's own API | Prompt caching and Message Batches, with cache and batch prices in the ledger and a resume that never pays twice |
+| PPI | Prediction-powered inference for prevalence estimates |
+| Methods exporter | A methods text and its supplement in Markdown and LaTeX, written from the records |
 
 ## Development
 ```bash

@@ -12,22 +12,19 @@ study. They are enough to see how the steps fit together.
 ## 1. Install reliacode and a model
 
 You need Python 3.10 or newer, and [Ollama](https://ollama.com), a free program that runs language
-models on your own computer. In a terminal, make a folder and install reliacode from GitHub:
+models on your own computer. In a terminal, make a folder and install reliacode:
 
 ```bash
 mkdir car-free-saturdays
 cd car-free-saturdays
 python3 -m venv .venv
 source .venv/bin/activate
-pip install "git+https://github.com/obadaKraishan/reliacode"
+pip install reliacode
 ```
 
 On Windows, type `cmd` first and press Enter, because PowerShell can refuse the line that turns on
 the environment. Then write `python` instead of `python3`, and `.venv\Scripts\activate` instead of
 the line that starts with `source`.
-
-If your computer has no git, install the zip file instead:
-`pip install https://github.com/obadaKraishan/reliacode/archive/refs/heads/main.zip`.
 
 Start Ollama (open its app, or run `ollama serve` in a second terminal) and download a model of
 about 2 GB:

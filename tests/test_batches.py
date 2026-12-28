@@ -381,16 +381,15 @@ def test_a_batch_refused_outright_leaves_nothing_unconfirmed(tmp_path: Path) -> 
     assert run_batches(api, tmp_path).submitted == 5
 
 
-def through_a_proxy(api: FakeBatchAPI, asked_for: str, *answers: str) -> AnthropicBackend:
-    """A backend whose proxy does not pass on the first requests of one kind, and gives these
-    ``answers`` for them. Every other request gets to the API."""
-    left = list(answers)
+def through_a_proxy(api: FakeBatchAPI, asked_for: str, answers: list[str]) -> AnthropicBackend:
+    """A backend whose proxy does not pass on the first requests of one kind. It takes its answer
+    to each from ``answers``, until none is left. Every other request gets to the API."""
 
     def proxy(request: httpx.Request) -> httpx.Response:
         results = "its results" if request.url.path.endswith("/results") else "its state"
         this = "a new batch" if request.method == "POST" else results
-        if this == asked_for and left:
-            raise httpx.ProxyError(left.pop(0))
+        if this == asked_for and answers:
+            raise httpx.ProxyError(answers.pop(0))
         return api(request)
 
     return backend_for(SimpleNamespace(transport=httpx.MockTransport(proxy)))
@@ -406,10 +405,12 @@ def test_a_proxy_that_stops_a_request_leaves_nothing_unconfirmed(
 ) -> None:
     """Anthropic never got the request, so there is no batch to look for in the Console."""
     api = FakeBatchAPI(news_answer)
-    backend = through_a_proxy(api, asked_for, *answers)
+    left = list(answers)
+    backend = through_a_proxy(api, asked_for, left)
     with pytest.raises(BackendError, match="did not reach the model's server") as caught:
         run_batches(api, tmp_path, backend=backend)
     assert caught.value.reason == reason
+    assert left == []  # every answer was given: one 403, or a 503 for each of the four tries
     state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
     assert state["unconfirmed"] is None
     assert len(api.created()) == len(state["batches"]) == (asked_for != "a new batch")
@@ -421,7 +422,7 @@ def test_a_proxy_that_stops_a_request_leaves_nothing_unconfirmed(
 def test_a_proxy_with_a_short_problem_does_not_stop_a_batch(tmp_path: Path, asked_for: str) -> None:
     """The run goes to its end by itself, and every request is still sent to Anthropic once."""
     api = FakeBatchAPI(news_answer)
-    backend = through_a_proxy(api, asked_for, "502 Bad Gateway", "504 Gateway Timeout")
+    backend = through_a_proxy(api, asked_for, ["502 Bad Gateway", "504 Gateway Timeout"])
     result = run_batches(api, tmp_path, backend=backend)
     assert len(result.run.results) == 4 and result.submitted == 5
     assert [len(body["requests"]) for body in api.created()] == [4, 1]

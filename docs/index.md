@@ -29,8 +29,8 @@ real headlines through them, with a small model on one computer and a hosted one
 [personal attacks and aggression](case-studies/personal-attacks.md), is for texts that must not go
 to a company: two models code 6,000 real comments, and no comment leaves the computer.
 
-**Status: early development.** reliacode is not on PyPI yet, and its functions can still change
-before version 0.1.0. These pages describe the development version. The code is on
+**Status: version 0.1.0, the first release.** `pip install reliacode` installs it. Its functions can
+still change before version 1.0, and the [changelog](../CHANGELOG.md) says how. The code is on
 [GitHub](https://github.com/obadaKraishan/reliacode).
 
 ```{toctree}

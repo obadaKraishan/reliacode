@@ -59,6 +59,6 @@ You may use AI assistants. Please say so in the pull request, and make sure you 
 understood every line you submit: you are responsible for it.
 
 ## Scope
-v0.1 is frozen at the modules listed in the README: codebook, backend adapter, cost ledger,
-reliability, PPI and the methods exporter. Ideas beyond that are welcome as issues and will be
-considered after v0.1.0.
+Version 0.1 holds the parts listed in the README: codebook, backend adapter, cost ledger,
+reliability, PPI and the methods exporter. Ideas beyond that are welcome as issues, for a later
+version.

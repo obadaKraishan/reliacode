@@ -52,8 +52,10 @@ def test_the_fingerprint_on_the_page_is_the_codebooks(done: Done) -> None:
     assert done.names["codebook"].content_hash().startswith(shown)
 
 
-def test_reliacode_is_installed_from_its_own_repository() -> None:
-    pyproject = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-    (home,) = re.findall(r'^Repository = "(.+)"$', pyproject, flags=re.MULTILINE)
-    assert f'pip install "git+{home}"' in PAGE
-    assert f"pip install {home}/archive/refs/heads/main.zip" in PAGE
+def test_reliacode_is_installed_by_the_name_that_it_has_on_pypi() -> None:
+    root = Path(__file__).parent.parent
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    (name,) = re.findall(r'^name = "(.+)"$', pyproject, flags=re.MULTILINE)
+    assert f"\npip install {name}\n```" in PAGE
+    for file in ("README.md", "docs/index.md"):
+        assert f"`pip install {name}`" in (root / file).read_text(encoding="utf-8")

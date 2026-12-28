@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use reliacode, please cite it as below."
+type: software
+title: "reliacode: Validated LLM Content Analysis"
+abstract: >-
+  reliacode helps researchers use large language models as coders in quantitative content analysis.
+  A codebook in YAML holds the variables, categories, definitions, examples and decision rules, and
+  a local or a hosted model codes the texts by it. The package measures the agreement with human
+  coders (Krippendorff's alpha and Cohen's kappa, with bootstrap intervals), corrects the shares of
+  the codes with prediction-powered inference, keeps a ledger of tokens and cost, and writes a
+  methods text and its supplement from the records.
+authors:
+  - family-names: Kraishan
+    given-names: Obada
+    affiliation: "College of Media and Communication, Texas Tech University"
+version: "0.1.0"
+# Open until the day of the release:
+# date-released: "YYYY-MM-DD"
+# Open until Zenodo has archived the release. "doi" covers every version, and each version also has
+# its own under "identifiers":
+# doi: "10.5281/zenodo.NNNNNNNN"
+license: MIT
+repository-code: "https://github.com/obadaKraishan/reliacode"
+url: "https://obadakraishan.github.io/reliacode/"
+keywords:
+  - content analysis
+  - codebook
+  - large language models
+  - intercoder reliability
+  - Krippendorff's alpha
+  - prediction-powered inference
+  - communication research

@@ -1,0 +1,23 @@
+{
+  "upload_type": "software",
+  "title": "reliacode: Validated LLM Content Analysis",
+  "version": "0.1.0",
+  "creators": [
+    {
+      "name": "Kraishan, Obada",
+      "affiliation": "College of Media and Communication, Texas Tech University"
+    }
+  ],
+  "description": "<p>reliacode helps researchers use large language models as coders in quantitative content analysis. A codebook in YAML holds the variables, categories, definitions, examples and decision rules, and a local or a hosted model codes the texts by it. The package measures the agreement with human coders (Krippendorff's alpha and Cohen's kappa, with bootstrap intervals), corrects the shares of the codes with prediction-powered inference, keeps a ledger of tokens and cost, and writes a methods text and its supplement from the records.</p><p>The archive holds the code, its documentation and two case studies with their codes and figures. It holds no headline and no comment of the two datasets.</p>",
+  "license": "mit",
+  "access_right": "open",
+  "keywords": [
+    "content analysis",
+    "codebook",
+    "large language models",
+    "intercoder reliability",
+    "Krippendorff's alpha",
+    "prediction-powered inference",
+    "communication research"
+  ]
+}
