@@ -399,6 +399,9 @@ waits 1 second, then 2, then 4, and so on up to 30 seconds, or as long as the se
 (`Retry-After`). If the server asks for more than a minute, the backend stops at once and says
 so. Other refusals are not tried again, because a second try would get the same answer.
 
+The same holds for a proxy of your computer. When it answers with status 500 or more, it could not
+reach the server, and the backend tries again. When it refuses the request, the backend stops.
+
 ## When something goes wrong
 
 A `BackendError` says what went wrong, where, and what to try. Its `reason` names the kind of
@@ -411,6 +414,7 @@ follow would fail the same way. The answers from before the stop are kept only i
 |---|---|---|
 | `no_server` | Nothing answers at the address | Start the server (for Ollama, `ollama serve`), or check `base_url` |
 | `proxy_refused` | The proxy of your computer refused the request, so no server got it | Ask the people who run your network to let requests to the address through |
+| `proxy_error` | The proxy of your computer could not reach the server (status 500 and up) after the retries | Try again later. If it goes on, check `base_url` |
 | `model_not_found` | The server has no model with that name | `ollama list` and `ollama pull`, or the service's list of models |
 | `no_endpoint` | The address has no chat completions endpoint | `base_url` usually ends in `/v1` |
 | `missing_key`, `bad_key` | The key variable is not set, is empty, or holds characters a key cannot have | Set the variable before starting Python |
@@ -599,6 +603,8 @@ backend = reliacode.AnthropicBackend(
 Overload (status 529), rate limits (429), other server errors, timeouts and broken connections
 are tried again, with waits that grow from 1 to 30 seconds, or as long as the API asks
 (`retry-after`). When the API says not to try again (`x-should-retry: false`), reliacode does not.
+A proxy that could not reach the API is asked again too, also when it was to pass on a batch: the
+API never got it, so nothing is paid twice.
 
 Every response records what was asked: `parameters.api_version`, `thinking`, `effort` and
 `cache` (each `None` when it was not sent), beside the settings the other backend records. The

@@ -44,6 +44,8 @@ from reliacode.backends import (
     _count,
     _http_client,
     _no_key,
+    _proxy_error,
+    _proxy_may_pass_it_later,
     _proxy_refused,
     _refuse_credential_fields,
     _retry_after,
@@ -128,10 +130,10 @@ class AnthropicBackend:
             default is the version this backend was written for.
         timeout: how many seconds to wait for each answer.
         max_retries: how many times to try again after "overloaded" (status 529), "too many
-            requests" (429), another server error, a timeout or a broken connection. Waits grow
-            from 1 second to 2, 4 and so on, up to 30 seconds, unless the API says how long to
-            wait (``retry-after``). When the API says not to try again (``x-should-retry:
-            false``), it is not tried again.
+            requests" (429), another server error, a timeout or a broken connection, and when
+            your computer's proxy could not reach the API. Waits grow from 1 second to 2, 4 and
+            so on, up to 30 seconds, unless the API says how long to wait (``retry-after``). When
+            the API says not to try again (``x-should-retry: false``), it is not tried again.
         transport: an httpx transport. Tests pass ``httpx.MockTransport`` here, so that no
             request leaves the test.
         sleep: the function used to wait between tries. Tests replace it.
@@ -324,7 +326,8 @@ class AnthropicBackend:
 
     def _create_batch(self, requests: list[dict[str, Any]]) -> dict[str, Any]:
         """Create one batch. A timeout or a broken connection is not tried again: the batch
-        may have been created before the answer was lost (the caller deals with that)."""
+        may have been created before the answer was lost (the caller deals with that). A proxy that
+        could not reach the API is asked again: then no batch was created."""
         key = self._read_key()
         url = self.batches_endpoint
         answer, _, attempts = self._send(
@@ -363,6 +366,7 @@ class AnthropicBackend:
         url += "/results"
         key = self._read_key()
         tries = (self.max_retries or 0) + 1
+        first_started = self._clock()
         for attempt in range(1, tries + 1):
             try:
                 with self._client.stream("GET", url, headers=self._headers(key)) as answer:
@@ -382,7 +386,12 @@ class AnthropicBackend:
             except httpx.ConnectError as exc:
                 raise self._no_server(exc, key) from None
             except httpx.ProxyError as exc:
-                raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
+                if not _proxy_may_pass_it_later(exc):
+                    raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
+                if attempt == tries:
+                    elapsed = self._clock() - first_started
+                    raise self._gave_up(None, exc, tries, elapsed, key) from None
+                self._sleep(self._wait_before(attempt + 1, None, key))
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
                 raise self._gave_up(None, exc, 1, 0.0, key) from None
 
@@ -416,7 +425,9 @@ class AnthropicBackend:
             except httpx.ConnectError as exc:
                 raise self._no_server(exc, key) from None
             except httpx.ProxyError as exc:
-                raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
+                if not _proxy_may_pass_it_later(exc):
+                    raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
+                failure = exc
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
                 if not retry_lost:
                     raise self._gave_up(None, exc, 1, 0.0, key) from None
@@ -708,6 +719,8 @@ class AnthropicBackend:
                 endpoint=self.endpoint,
                 status=answer.status_code,
             )
+        if isinstance(failure, httpx.ProxyError):
+            return _proxy_error(str(failure), tries, elapsed, self.base_url, self.endpoint)
         if isinstance(failure, httpx.TimeoutException):
             return BackendError(
                 f"The API at {url} did not answer within {self.timeout:g} seconds, {times}. A "
