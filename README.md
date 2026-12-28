@@ -23,7 +23,7 @@ and repeated.
 
 ## Codebooks
 A codebook is a YAML file. Here is a shortened version of
-[`examples/codebooks/news_frames.yaml`](examples/codebooks/news_frames.yaml):
+[`examples/codebooks/news_frames.yaml`](https://github.com/obadaKraishan/reliacode/blob/main/examples/codebooks/news_frames.yaml):
 
 ```yaml
 name: news-frames
@@ -53,7 +53,7 @@ codebook.content_hash()  # 'sha256:b4bdbacd...', to report with results
 If something is wrong, loading stops with a list of every problem, each with its line number and
 a fix, such as `Line 4, variable "dominant_frame": "defintion" is not a recognized field. Did
 you mean "definition"?`. Ordinal variables, the full list of checks and the hash recipe are
-described in [docs/codebook-format.md](docs/codebook-format.md).
+described in [The codebook format](https://obadakraishan.github.io/reliacode/codebook-format.html).
 
 ## Coding texts
 `reliacode.code()` codes every text for every variable with a model, checks each answer against
@@ -86,7 +86,7 @@ run = reliacode.code(codebook, texts, backend=backend, recipe="per_unit", rules=
 
 A model that refuses a temperature takes `temperature=None`, and extra request fields such as
 `{"reasoning_effort": "low"}` go in `extra_body`. Both are recorded with every answer. See
-[docs/backends.md](docs/backends.md).
+[Backends](https://obadakraishan.github.io/reliacode/backends.html).
 
 For Claude models, `reliacode.AnthropicBackend` uses Anthropic's own API. It can cache the
 codebook part of the prompt that every call shares, and `reliacode.code_in_batches()` sends a
@@ -119,7 +119,7 @@ ledger.summary().total  # calls, tokens in and out, cost, and the calls that cou
 ```
 
 A count the server did not report stays missing and is never taken as zero. See
-[docs/ledger.md](docs/ledger.md).
+[The ledger](https://obadakraishan.github.io/reliacode/ledger.html).
 
 ## Reliability
 reliacode measures how far coders agree, whether they are human coders, a model and human
@@ -136,7 +136,7 @@ result.table()  # one row per variable: alpha and kappa with their intervals, un
 ```
 
 A figure that is not defined, such as alpha when every value is the same code, is `None` with a
-reason, never 0 or 1. See [docs/reliability.md](docs/reliability.md).
+reason, never 0 or 1. See [Reliability](https://obadakraishan.github.io/reliacode/reliability.html).
 
 ## Prevalence
 When a model codes every unit and gold coders code a random sample, prediction-powered
@@ -154,7 +154,7 @@ result.table()  # one row per variable and code: PPI, classical and model-only e
 ```
 
 The estimate assumes the gold units are a random sample of the units the model coded (within
-strata, when `strata=` is given). See [docs/prevalence.md](docs/prevalence.md).
+strata, when `strata=` is given). See [Prevalence](https://obadakraishan.github.io/reliacode/prevalence.html).
 
 ## Methods text
 `reliacode.methods_text()` turns the records of a study into text for a paper, in Markdown and in
@@ -177,7 +177,7 @@ methods.still_to_write  # what no record holds, such as how the coders were trai
 It computes nothing: every figure is a record's own figure, rounded for print, and what is missing
 is said. The ids of the units, the coded texts and the model's answers stay out of both, but the
 names of the coders and the words of the codebook are printed, so read both before you publish
-them. See [docs/methods.md](docs/methods.md).
+them. See [Methods text](https://obadakraishan.github.io/reliacode/methods.html).
 
 ## Planned modules (v0.1)
 | Module | What it does | Status |
@@ -201,7 +201,7 @@ uv sync                 # Python 3.10+; installs pydantic, PyYAML, httpx, and ru
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report problems and propose changes.
+See [CONTRIBUTING.md](https://github.com/obadaKraishan/reliacode/blob/main/CONTRIBUTING.md) for how to report problems and propose changes.
 
 ## License
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/obadaKraishan/reliacode/blob/main/LICENSE).

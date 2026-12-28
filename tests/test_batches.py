@@ -381,31 +381,50 @@ def test_a_batch_refused_outright_leaves_nothing_unconfirmed(tmp_path: Path) -> 
     assert run_batches(api, tmp_path).submitted == 5
 
 
-@pytest.mark.parametrize("asked_for", ["a new batch", "its state", "its results"])
-def test_a_proxy_that_refuses_leaves_nothing_unconfirmed(tmp_path: Path, asked_for: str) -> None:
-    """Anthropic never got the request, so there is no batch to look for in the Console."""
-    api, refused = FakeBatchAPI(news_answer), []
+def through_a_proxy(api: FakeBatchAPI, asked_for: str, *answers: str) -> AnthropicBackend:
+    """A backend whose proxy does not pass on the first requests of one kind, and gives these
+    ``answers`` for them. Every other request gets to the API."""
+    left = list(answers)
 
     def proxy(request: httpx.Request) -> httpx.Response:
         results = "its results" if request.url.path.endswith("/results") else "its state"
         this = "a new batch" if request.method == "POST" else results
-        if this == asked_for and not refused:
-            refused.append(request)
-            raise httpx.ProxyError("403 Forbidden")
+        if this == asked_for and left:
+            raise httpx.ProxyError(left.pop(0))
         return api(request)
 
-    def run() -> BatchRun:
-        through = SimpleNamespace(transport=httpx.MockTransport(proxy))
-        return run_batches(api, tmp_path, backend=backend_for(through))
+    return backend_for(SimpleNamespace(transport=httpx.MockTransport(proxy)))
 
+
+@pytest.mark.parametrize("asked_for", ["a new batch", "its state", "its results"])
+@pytest.mark.parametrize(
+    ("answers", "reason"),
+    [(["403 Forbidden"], "proxy_refused"), (["503 Service Unavailable"] * 4, "proxy_error")],
+)
+def test_a_proxy_that_stops_a_request_leaves_nothing_unconfirmed(
+    tmp_path: Path, asked_for: str, answers: list[str], reason: str
+) -> None:
+    """Anthropic never got the request, so there is no batch to look for in the Console."""
+    api = FakeBatchAPI(news_answer)
+    backend = through_a_proxy(api, asked_for, *answers)
     with pytest.raises(BackendError, match="did not reach the model's server") as caught:
-        run()
-    assert caught.value.reason == "proxy_refused"
+        run_batches(api, tmp_path, backend=backend)
+    assert caught.value.reason == reason
     state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
     assert state["unconfirmed"] is None
     assert len(api.created()) == len(state["batches"]) == (asked_for != "a new batch")
-    assert len(run().run.results) == 4
+    assert len(run_batches(api, tmp_path, backend=backend).run.results) == 4
     assert len(api.created()) == 2  # the first asks and the second ones, each sent once
+
+
+@pytest.mark.parametrize("asked_for", ["a new batch", "its state", "its results"])
+def test_a_proxy_with_a_short_problem_does_not_stop_a_batch(tmp_path: Path, asked_for: str) -> None:
+    """The run goes to its end by itself, and every request is still sent to Anthropic once."""
+    api = FakeBatchAPI(news_answer)
+    backend = through_a_proxy(api, asked_for, "502 Bad Gateway", "504 Gateway Timeout")
+    result = run_batches(api, tmp_path, backend=backend)
+    assert len(result.run.results) == 4 and result.submitted == 5
+    assert [len(body["requests"]) for body in api.created()] == [4, 1]
 
 
 def test_an_adopted_batch_with_requests_of_another_run_is_refused(tmp_path: Path) -> None:

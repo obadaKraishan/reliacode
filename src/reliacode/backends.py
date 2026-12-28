@@ -479,9 +479,10 @@ class OpenAICompatibleBackend:
             Authorization header, and is never stored, logged or shown in an error.
         timeout: how many seconds to wait for each answer.
         max_retries: how many times to try again after "too many requests" (status 429), a
-            server error (status 500 and up), a timeout or a broken connection. Waits grow from
-            1 second to 2, 4 and so on, up to 30 seconds, unless the server says how long to wait
-            (Retry-After). Other refusals are not retried, because trying again would not help.
+            server error (status 500 and up), a timeout or a broken connection, and when your
+            computer's proxy could not reach the server. Waits grow from 1 second to 2, 4 and so
+            on, up to 30 seconds, unless the server says how long to wait (Retry-After). Other
+            refusals are not retried, because trying again would not help.
         temperature: the sampling temperature. The default, 0, makes answers as repeatable as
             the server allows. ``None`` leaves the field out of the request, for a model that
             refuses it, and the model then samples by its own default; the record's
@@ -630,7 +631,9 @@ class OpenAICompatibleBackend:
             except httpx.ConnectError as exc:
                 raise self._no_server(exc, key) from None
             except httpx.ProxyError as exc:
-                raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
+                if not _proxy_may_pass_it_later(exc):
+                    raise _proxy_refused(str(exc), self.base_url, self.endpoint) from None
+                failure = exc
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
                 failure = exc
             if answer is not None and not _worth_retrying(answer.status_code):
@@ -793,6 +796,8 @@ class OpenAICompatibleBackend:
                 endpoint=self.endpoint,
                 status=answer.status_code,
             )
+        if isinstance(failure, httpx.ProxyError):
+            return _proxy_error(str(failure), tries, elapsed, self.base_url, self.endpoint)
         if isinstance(failure, httpx.TimeoutException):
             return BackendError(
                 f"The server at {self.endpoint} did not answer within {self.timeout:g} seconds, "
@@ -1046,6 +1051,8 @@ def _retry_after(answer: httpx.Response | None) -> float | None:
 def _what_happened(answer: httpx.Response | None, failure: Exception | None) -> str:
     if answer is not None:
         return f"answered with status {answer.status_code}"
+    if isinstance(failure, httpx.ProxyError):
+        return f"could not be reached by the proxy ({_proxy_answer(str(failure))})"
     if isinstance(failure, httpx.TimeoutException):
         return "did not answer in time"
     return "dropped the connection"
@@ -1076,23 +1083,57 @@ def _said(answer: httpx.Response, key: str | None) -> str:
     return f'The server said: "{message}"' if message else "The server gave no reason."
 
 
-def _proxy_refused(said: str, base_url: str, endpoint: str) -> BackendError:
-    """The error for a request that this computer's proxy refused, so that no server got it.
-
-    From an answer that begins with a status, such as "403 Forbidden", only the number is taken.
-    The words after it are the proxy's own. They can hold anything, even its address and a password.
-    """
+def _proxy_status(said: str) -> int | None:
+    """The status that a proxy's answer begins with, such as "403 Forbidden". A SOCKS proxy gives
+    none."""
     number = re.match(r"[0-9]{3}\b", said)
-    if number:
-        said = f"{number[0]} {httpx.codes.get_reason_phrase(int(number[0]))}".strip()
+    return int(number[0]) if number else None
+
+
+def _proxy_answer(said: str) -> str:
+    """A proxy's answer as it can be shown: a status with its standard meaning.
+
+    The words after the number are the proxy's own. They can hold anything, even its address and a
+    password.
+    """
+    status = _proxy_status(said)
+    if status is None:
+        return said.rstrip(".")
+    return f"{status} {httpx.codes.get_reason_phrase(status)}".strip()
+
+
+def _proxy_may_pass_it_later(failure: httpx.ProxyError) -> bool:
+    """Whether another try can help. With a status of 500 or more, the proxy did not refuse the
+    request: it could not reach the server. As no server got it, nothing can be paid twice."""
+    return (_proxy_status(str(failure)) or 0) >= 500
+
+
+def _proxy_error(
+    said: str, tries: int, elapsed: float, base_url: str, endpoint: str
+) -> BackendError:
+    """The error for a request that this computer's proxy could not bring to the server."""
+    often = f", {tries} times in a row over {elapsed:.0f} seconds" if tries > 1 else ""
+    return BackendError(
+        f"The request to {base_url} did not reach the model's server. This computer sends its "
+        "requests through a proxy, and the proxy could not reach the server "
+        f"({_proxy_answer(said)}){often}. Your key and the model are not the cause. This is "
+        "usually temporary: try again later. If it goes on, check the address in base_url.",
+        reason="proxy_error",
+        endpoint=endpoint,
+    )
+
+
+def _proxy_refused(said: str, base_url: str, endpoint: str) -> BackendError:
+    """The error for a request that this computer's proxy refused, so that no server got it."""
+    answer = _proxy_answer(said)
     login, help_with = "", f"to let requests to {urlsplit(base_url).hostname} through"
-    if said.startswith(str(_FROM_A_PROXY)) or "username/password" in said.lower():
+    if answer.startswith(str(_FROM_A_PROXY)) or "username/password" in answer.lower():
         login = ": it wants a user name and a password, or it did not accept the ones it got"
         help_with = "how to sign in to the proxy"
     return BackendError(
         f"The request to {base_url} did not reach the model's server. This computer sends its "
         "requests through a proxy, and the proxy refused to pass this one on "
-        f"({said.rstrip('.')}){login}. Your key and the model are not the cause. Ask the people "
+        f"({answer}){login}. Your key and the model are not the cause. Ask the people "
         f"who run your network, such as your university's IT help desk, {help_with}.",
         reason="proxy_refused",
         endpoint=endpoint,

@@ -386,6 +386,12 @@ All notable changes to this project are recorded here. The format follows
   - A state file keeps the answers from before, as after any stop.
   - `code_in_batches()` no longer asks you to look for such a batch in the Claude Console, because
     Anthropic never got it.
+- When the proxy of your computer could not reach the server (it answers with status 500 or more,
+  such as 502, 503 or 504), the request is tried again, as often as `max_retries` says. Before, one
+  such answer ended the run, while the same status from the server was tried again.
+  - This holds for a batch too. No server got the request, so nothing is paid twice.
+  - If the problem stays, the error says that the proxy could not reach the server, and to try again
+    later. Its `reason` is `proxy_error`.
 - The quickstart works on Windows as Windows is delivered. PowerShell can refuse the line that turns
   on the environment, so the page now starts in the Command Prompt. The checks on GitHub follow the
   page on Windows, macOS and Linux, with the built package.
@@ -393,6 +399,12 @@ All notable changes to this project are recorded here. The format follows
   On Windows it said `export`, which Windows does not know.
 - On Windows, too, the last state file of `code_in_batches()` is there after a loss of power. Before,
   the one before it could come back, and then a batch would have been sent and paid for twice.
+- The README's links are full addresses, so they also work on PyPI, which shows the README on a page
+  of its own. A link to a guide leads to the site.
+- A release on GitHub puts the package on PyPI. The workflow keeps no token. It installs and imports
+  both packages first, refuses one with a `data/` folder, and waits for the maintainer's approval.
+- The package calls itself an alpha version, no longer a pre-alpha: every part planned for version 0.1
+  is there.
 
 ### Removed
 - Removed internal development notes and the roadmap from the repository: `CLAUDE.md`,

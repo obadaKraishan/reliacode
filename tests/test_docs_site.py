@@ -96,6 +96,19 @@ def test_a_link_to_the_site_leads_to_one_of_its_pages(file: str) -> None:
         assert (page.removesuffix(".html") or "index") in PAGES, page
 
 
+def test_the_readme_has_full_addresses_only() -> None:
+    """PyPI shows the README on a page of its own. A link to a file beside it would lead nowhere."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    links = re.findall(r"\]\(\s*<?([^)\s>]+)", text)  # also the address of an image
+    links += re.findall(r"^\s*\[[^\]]+\]:\s*<?([^\s>]+)", text, re.MULTILINE)
+    links += re.findall(r"""(?:href|src)=["']([^"']*)""", text)
+    assert links
+    for link in links:
+        assert link.startswith("https://"), link
+        if link.startswith(f"{MAIN}/blob/main/"):
+            assert (ROOT / link.removeprefix(f"{MAIN}/blob/main/")).is_file(), link
+
+
 def test_the_address_in_a_note_leads_to_the_part_of_the_guide_it_names() -> None:
     """The note on a large stratum sends its reader to a heading, by its name and its address."""
     page, _, place = COVERAGE_GUIDE.removeprefix(CONF["html_baseurl"]).partition("#")
