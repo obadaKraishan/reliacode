@@ -2,7 +2,8 @@
 
 Name the version that you used, so that readers can find the same code. Here it is 0.1.0:
 
-> Kraishan, O. (2027). *reliacode* (Version 0.1.0) [Computer software].
+> Kraishan, O. (2027). *reliacode: Validated LLM content analysis*
+> (Version 0.1.0) [Computer software].
 > https://github.com/obadaKraishan/reliacode
 
 **DOI: open.** Zenodo gives one to the release on the day that it comes out. It then stands here and
@@ -13,7 +14,7 @@ The same as a BibTeX entry, which reference managers can import:
 ```bibtex
 @software{reliacode,
   author = {Kraishan, Obada},
-  title = {reliacode},
+  title = {reliacode: Validated {LLM} Content Analysis},
   year = {2027},
   version = {0.1.0},
   url = {https://github.com/obadaKraishan/reliacode},
@@ -28,7 +29,8 @@ too.
 Between two releases, the number does not say which code you had. Name the commit as well. Here it is
 `1761568`:
 
-> Kraishan, O. (2026). *reliacode* (Version 0.1.0.dev0, commit 1761568) [Computer software].
+> Kraishan, O. (2026). *reliacode: Validated LLM content analysis*
+> (Version 0.1.0.dev0, commit 1761568) [Computer software].
 > https://github.com/obadaKraishan/reliacode
 
 If you installed reliacode with Git, `pip freeze` prints the commit after the last `@`. Its first

@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use reliacode, please cite it as below."
 type: software
-title: "reliacode"
+title: "reliacode: Validated LLM Content Analysis"
 abstract: >-
   reliacode helps researchers use large language models as coders in quantitative content analysis.
   A codebook in YAML holds the variables, categories, definitions, examples and decision rules, and

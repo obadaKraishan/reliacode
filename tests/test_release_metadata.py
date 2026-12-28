@@ -16,6 +16,10 @@ CHANGES, CITING, README = (
 )
 CITATION = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
 ZENODO = json.loads((ROOT / ".zenodo.json").read_text(encoding="utf-8"))
+TITLE = CITATION["title"]
+#: APA writes a title like a sentence, and BibTeX keeps capital letters only inside braces.
+IN_APA = TITLE.replace("Content Analysis", "content analysis")
+IN_BIBTEX = TITLE.replace("LLM", "{LLM}")
 #: The newest release in the CHANGELOG, with its day, or "Unreleased" before that day.
 VERSION, DAY = re.findall(r"^## \[(\d[^\]]*)\] - (.+)$", CHANGES, re.MULTILINE)[0]
 
@@ -30,11 +34,18 @@ def test_zenodo_gets_what_the_citation_says() -> None:
     (author,) = CITATION["authors"]
     name = f"{author['family-names']}, {author['given-names']}"
     assert ZENODO["creators"] == [{"name": name, "affiliation": author["affiliation"]}]
-    assert ZENODO["title"] == CITATION["title"]
+    assert ZENODO["title"] == TITLE
     assert ZENODO["keywords"] == CITATION["keywords"]
     # Zenodo writes the name of a license in small letters.
     assert ZENODO["license"] == CITATION["license"].lower()
-    assert f"  author = {{{name}}},\n  title = {{{CITATION['title']}}}," in CITING
+    assert f"  author = {{{name}}},\n  title = {{{IN_BIBTEX}}}," in CITING
+
+
+def test_every_entry_has_the_whole_title() -> None:
+    assert TITLE.startswith("reliacode: ")
+    # The release and a development version.
+    assert CITING.count(f"). *{IN_APA}*\n> (Version ") == CITING.count("[Computer software]") == 2
+    assert CITING.count(IN_BIBTEX) == CITING.count("@software{reliacode,") == 1
 
 
 def test_the_day_is_open_everywhere_or_the_same_everywhere() -> None:
@@ -43,7 +54,7 @@ def test_the_day_is_open_everywhere_or_the_same_everywhere() -> None:
     else:
         assert re.fullmatch(r"\d{4}-\d\d-\d\d", DAY)
         assert CITATION["date-released"] == DAY
-        assert f"({DAY[:4]}). *reliacode* (Version {VERSION})" in CITING
+        assert f"({DAY[:4]}). *{IN_APA}*\n> (Version {VERSION})" in CITING
         assert f"  year = {{{DAY[:4]}}},\n  version = {{{VERSION}}}," in CITING
 
 
